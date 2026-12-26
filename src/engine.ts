@@ -67,7 +67,7 @@ ${FREE_GUIDE}`,
       try {
         // Planning the next round is expensive, so it happens only once that round is really going to run.
         if (round > 1 && !this.queued(id)) {
-          const stop = await this.steer(id, round - 1, got);
+          const stop = await this.steer(id, round - 1, usable - spent(), got);
           if (stop || !this.pending(id)) { reason = stop ? `the model is done: ${stop}` : "no leads left"; break; }
         }
         got = await this.gather(id, round, startCost + usable);
@@ -372,19 +372,19 @@ Past probes (videos read, new points gained):\n${past.map((p) => `  ${p.kind} "$
   }
 
   /** Autopilot steering, used by `dig`. Returns a stop reason or "". */
-  private async steer(id: number, round: number, got?: Got): Promise<string> {
+  private async steer(id: number, round: number, left: number, got?: Got): Promise<string> {
     const d = await this.llm.json<Decision & { stop: boolean; stop_reason: string }>("think:decide next steps",
       `You steer a research engine that digs through YouTube. Decide what to probe next.
 questions: update every question. "answered" only when claims from 2+ independent channels agree, or a primary source settles it; "dead" if YouTube clearly cannot answer it; otherwise "open". note: what is known and what exactly is missing, one sentence.
-new_questions: 0-2, only if findings opened something that matters to the brief and no question covers it. Go deeper, not wider. At most ${MAX_OPEN} may be open.
+new_questions: how research gets deep. For what is now answered, ask what a specialist would ask next: the mechanism behind it, exact numbers and conditions, exceptions and failures, who disagrees and on what evidence, what the original document or person says. Each must build on something found and still serve the brief; never a wider topic or a rewording of an existing question. 0-4, fewer when little budget is left. At most ${MAX_OPEN} may be open.
 probes: as many as the gaps justify. kind "search" (3-7 words, phrased as real titles) or "channel" (value = a listed channel_id). YouTube recommendations are opened automatically. Any other source is also a kind:
 ${GUIDE}
 ${WEB.some(isPaid) ? ` Paid: ${WEB.filter(isPaid).join(", ")}. At most one such probe, and only for an important question that videos and the free sources already failed to answer. Usually none.\n` : ""} Use names, tools and terms learned from the claims. Aim at gaps, at claims backed by one channel, and at evidence AGAINST the best supported claims and conflicts. Learn from past yields; never repeat a past search.
-stop: true only if remaining gaps are minor or probing no longer pays.`,
-      `Round ${round}${got ? `: read ${got.read} videos, ${got.extracted} claims, ${got.fresh} new` : ""}.\n${this.digest(id)}`,
+stop: the budget is there to go deep. While it lasts, answering the first questions is no reason to stop: ask the next, harder ones. True only if recent rounds brought almost nothing new and no deeper question is worth its price.`,
+      `Round ${round}${got ? `: read ${got.read} videos, ${got.extracted} claims, ${got.fresh} new` : ""}. Budget left for research: $${left.toFixed(2)}; a round usually costs $0.05 to $0.10.\n${this.digest(id)}`,
       obj({ questions: arr(obj({ id: int, status: oneOf("open", "answered", "dead"), note: str })), new_questions: arr(str), probes: arr(obj({ kind: oneOf("search", "channel", ...WEB), value: str, why: str })), stop: bool, stop_reason: str }), "medium");
     const listed = new Set(this.channels(id).map((c) => c.channel_id));
-    await this.applyDecision(id, { ...d, new_questions: d.new_questions.slice(0, 2), probes: d.probes.filter((p, i, all) => (isPaid(p.kind) ? i === all.findIndex((o) => isPaid(o.kind)) : p.kind === "search" || isWeb(p.kind) || listed.has(p.value))) });
+    await this.applyDecision(id, { ...d, new_questions: d.new_questions.slice(0, 4), probes: d.probes.filter((p, i, all) => (isPaid(p.kind) ? i === all.findIndex((o) => isPaid(o.kind)) : p.kind === "search" || isWeb(p.kind) || listed.has(p.value))) });
     return d.stop ? d.stop_reason || "done" : "";
   }
 

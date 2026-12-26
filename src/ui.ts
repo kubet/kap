@@ -1,3 +1,4 @@
+import { pictures } from "./pictures.ts";
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { claimsOf, conflicts, questions, type Run } from "./db.ts";
@@ -10,11 +11,23 @@ import { citations } from "./wiki.ts";
 
 type Ev = { claim_id: number; video_id: string; t: number; channel: string; quote: string; title: string; views: number };
 
+/** The first sentence or two of a page, without its marks. */
+const opening = (body: string) => {
+  const p = body.split(/\n\s*\n/).find((x) => x.trim() && !/^(#|!|_|-)/.test(x.trim())) ?? "", text = p.replace(/\s*\[(?:c\d+(?:,\s*)?)+\]/g, "").replace(/\*\*?/g, "").replace(/\s+/g, " ").trim();
+  let out = "";
+  for (const s of text.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? [text]) { if (out && out.length + s.length > 170) break; out += s; }
+  return out.trim();
+};
+
 export function tasks(db: Database) {
-  return db.query<Pick<Run, "id" | "project" | "title" | "seed" | "brief" | "round" | "cost" | "stop_reason"> & { claims: number; sources: number }, []>(
+  return db.query<Pick<Run, "id" | "project" | "title" | "seed" | "brief" | "round" | "cost" | "stop_reason"> & { claims: number; sources: number; seconds: number; answer: string }, []>(
     `SELECT id, project, title, seed, brief, round, cost, stop_reason, (SELECT COUNT(*) FROM claim WHERE run_id = r.id) claims,
-     (SELECT COUNT(*) FROM video WHERE run_id = r.id AND status = 'read') sources FROM run r ORDER BY project = '', project, id`).all()
-    .map((r) => ({ ...r, top: claimsOf(db, r.id).slice(0, 20).map((c) => c.text) }));
+     (SELECT COUNT(*) FROM video WHERE run_id = r.id AND status = 'read') sources,
+     (SELECT IFNULL(SUM(duration), 0) FROM video WHERE run_id = r.id AND status = 'read' AND id NOT LIKE '%:%') seconds, IFNULL((SELECT body FROM page WHERE run_id = r.id AND key = 'index'), '') answer FROM run r ORDER BY project = '', project, id`).all()
+    .map((r) => {
+      const cs = claimsOf(db, r.id);
+      return { ...r, answer: opening(r.answer), agreed: cs.filter((c) => c.support > 1).length, top: cs.slice(0, 90).map((c) => c.text) };
+    });
 }
 
 export function task(db: Database, id: number) {
@@ -107,6 +120,7 @@ export function serve(db: Database, store: { notes: string; files: string }, por
       const pic = url.pathname.match(/^\/files\/([a-z0-9]+\.(?:png|jpg|gif|webp))$/)?.[1];
       if (pic) { const f = Bun.file(join(store.files, pic)); return (await f.exists()) ? new Response(f, { headers: { ...HEADERS, "cache-control": "max-age=31536000, immutable" } }) : new Response("not found", { status: 404 }); }
       if (url.pathname === "/api/tasks") return json(tasks(db));
+      if (url.pathname === "/api/pictures") return pictures(url.searchParams.get("q") ?? "").then(json, () => json({ error: "the picture service is not answering" }, 502));
       if (url.pathname === "/api/search") return json(search(db, url.searchParams.get("q") ?? ""));
       const id = url.pathname.match(/^\/api\/task\/(\d+)$/)?.[1];
       if (id) { const t = task(db, Number(id)); return t ? json(t) : json({ error: "no such task" }, 404); }

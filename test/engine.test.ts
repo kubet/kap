@@ -183,7 +183,7 @@ test("a website that refuses kap does not end the run; a refused OpenAI key does
 
 test("one paid search per round at most", async () => {
   const { db, engine } = start(source()), llm = (engine as any).llm, json = llm.json, probe = (kind: string, value: string) => ({ kind, value, why: "" });
-  llm.json = async (t: string, s: string, i: string) => (s.startsWith("You steer") ? { questions: [], new_questions: [], stop: false, stop_reason: "", probes: [probe("search", "s1"), probe("web", "w1"), probe("x", "x1"), probe("web", "w2"), probe("wikipedia", "k1")] } : json(t, s, i));
-  await engine.plan(1); await (engine as any).steer(1, 1);
-  expect(db.query<{ value: string }, []>("SELECT value FROM probe WHERE value IN ('s1','w1','x1','w2','k1') ORDER BY value").all().map((r) => r.value)).toEqual(["k1", "s1", "w1"]);
+  llm.json = async (t: string, s: string, i: string) => (s.startsWith("You steer") ? { questions: [], new_questions: [], stop: false, stop_reason: "", probes: [probe("search", "s1"), probe("web", "w1"), probe("web", "w3"), probe("web", "w2"), probe("wikipedia", "k1")] } : json(t, s, i));
+  await engine.plan(1); await (engine as any).steer(1, 1, 1);
+  expect(db.query<{ value: string }, []>("SELECT value FROM probe WHERE value IN ('s1','w1','w3','w2','k1') ORDER BY value").all().map((r) => r.value)).toEqual(["k1", "s1", "w1"]);
 });

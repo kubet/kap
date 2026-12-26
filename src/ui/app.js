@@ -34,11 +34,11 @@ function inline(text) {
 }
 
 /** One family of colors: the same perceived lightness, only hue and strength change. A task keeps its color for life. */
-const HUES = [[266, 0.25, 85], [38, 0.145, 95], [325, 0.15, 60], [165, 0.092, 85], [15, 0.17, 90], [225, 0.1, 80]]; // hue, strength, hue of the highlight
+const HUES = [[266, 0.25, 85, "0.86 0.09 45"], [38, 0.145, 95, "0.9 0.075 85"], [325, 0.15, 60, "0.85 0.1 40"], [165, 0.092, 85, "0.91 0.13 105"], [15, 0.17, 90, "0.86 0.09 350"], [225, 0.1, 80, "0.9 0.1 165"]]; // hue, strength, hue of the highlight, second color of the poster
 const paint = (n, id) => {
-  const [h, c, hh] = HUES[id % HUES.length], ink = `oklch(0.95 0.03 ${h})`, hot = `oklch(0.86 0.17 ${hh})`;
-  for (const [k, v] of Object.entries({ "--h": h, "--ground": `oklch(0.45 ${c} ${h})`, "--fg": ink })) n.style.setProperty(k, v);
-  return { ink, hot };
+  const [h, c, hh, two] = HUES[id % HUES.length], ink = `oklch(0.95 0.03 ${h})`, hot = `oklch(0.86 0.17 ${hh})`;
+  for (const [k, v] of Object.entries({ "--h": h, "--ground": `oklch(0.45 ${c} ${h})`, "--fg": ink, "--two": `oklch(${two})` })) n.style.setProperty(k, v);
+  return { ink, hot, two: `oklch(${two})`, ground: `oklch(0.45 ${c} ${h})` };
 };
 
 let stage; // the left side of the open book: a drop, or the video or passage behind a sentence
@@ -207,9 +207,14 @@ function desk(n) {
   ask.addEventListener("input", async () => {
     const mine = ++turn, q = ask.value.trim(); if (q.length < 2) return void body.replaceChildren(canvas);
     const hits = (await get(`/api/search?q=${encodeURIComponent(q)}`).catch(() => [])).filter((h) => h.kind !== "question" && h.url);
-    if (mine === turn) body.replaceChildren(el("div", { class: "finds" }, hits.length ? hits.map((h) => el("button", { onclick: () => { ed.insert(pulled(h.kind === "said" ? `\u201c${h.text.trim()}\u201d` : h.text, h)); reset(); } }, h.text, el("small", {}, `${h.by} ${h.at}`))) : el("p", {}, "No match.")));
+    if (mine !== turn) return;
+    const shots = el("div", { class: "shots" });
+    body.replaceChildren(el("div", { class: "finds" }, shots, hits.length ? hits.map((h) => el("button", { onclick: () => { ed.insert(pulled(h.kind === "said" ? `\u201c${h.text.trim()}\u201d` : h.text, h)); reset(); } }, h.text, el("small", {}, `${h.by} ${h.at}`))) : el("p", {}, "Nothing read about this yet.")));
+    await new Promise((r) => setTimeout(r, 500)); if (mine !== turn) return; // pictures come from outside, so only once the typing stops
+    const found = await get(`/api/pictures?q=${encodeURIComponent(q)}`).catch(() => []);
+    if (mine === turn) shots.replaceChildren(...found.map((p) => el("button", { title: p.credit, "aria-label": `Add picture: ${p.credit}`, onclick: () => { ed.insert([{ type: "embed", src: p.src, alt: p.credit }]); reset(); } }, el("img", { src: p.thumb, alt: "", loading: "lazy" }))));
   });
-  ask.addEventListener("keydown", (e) => { if (e.key === "Escape") { reset(); ed.root.focus(); } if (e.key === "Enter") { e.preventDefault(); body.querySelector(".finds button")?.click(); } });
+  ask.addEventListener("keydown", (e) => { if (e.key === "Escape") { reset(); ed.root.focus(); } if (e.key === "Enter") { e.preventDefault(); body.querySelector(".finds > button")?.click(); } });
   makeDrop(canvas, asText(n), { ink, hot }).then((x) => (d = x));
   const gone = el("button", { onclick: async () => { if (!confirm("Delete this page?")) return; clearTimeout(timer); if (busy) await busy; saved = null; leave = null; await send("DELETE", `/api/note/${n.id}`); location.hash = "#/"; } }, "Delete page");
   const wrap = el("div", { class: "book" }, node, el("main", { class: "page" }, el("article", {}, title, ed.root, el("footer", {}, gone))));
@@ -219,20 +224,28 @@ function desk(n) {
   return wrap;
 }
 
+/** A poster says what was found and how much stands behind it. Three ways to set the drop keep the shelf from repeating itself. */
+const CUTS = ["whole", "solid", "close"];
+function poster(t, i) {
+  const c = el("canvas", { "aria-hidden": "true" }), cut = i ? CUTS[(i - 1) % 3] : "close", hours = Math.round(t.seconds / 3600);
+  const a = el("a", { href: `#/${t.id}`, class: `poster ${cut}` }, el("div", { class: "says" }, el("h2", {}, t.title || t.seed), t.answer && el("p", {}, t.answer)), el("div", { class: "ink" }, c),
+    el("small", {}, t.claims ? [plural(t.claims, "finding"), plural(t.sources, "source"), hours > 0 && `${plural(hours, "hour")} of video`, t.agreed > 1 && `${t.agreed} confirmed`].filter(Boolean).map((x) => el("span", {}, x)) : "Just started"));
+  const { two, ground } = paint(a, t.id);
+  // The more is known, the finer the text.
+  if (t.top.length) makeDrop(c, t.top.map((text, id) => ({ id, text })), { ink: cut === "solid" ? ground : two, under: cut === "solid" ? two : "", hot: "", max: Math.min(cut === "close" ? 6000 : 2300, 500 + t.claims * (cut === "close" ? 18 : 7)) });
+  return a;
+}
+
 function shelf([list, mine]) {
   document.title = "kap";
-  return el("main", { class: "shelf" }, el("header", {}, logo(), seek()),
-    list.length || mine.length ? el("div", { class: "posters" }, el("button", { class: "poster sheet new", onclick: newPage }, el("h2", {}, "Write something"), drop(false)), mine.map((n) => {
-      const c = el("canvas", { "aria-hidden": "true" }), a = el("a", { href: `#/n/${n.id}`, class: "poster sheet" }, el("h2", {}, n.title || "Untitled"), c, el("small", {}, el("span", {}, "My page")));
-      paint(a, 0); const text = asText(n); if (text.length) makeDrop(c, text, { ink: matchMedia("(prefers-color-scheme: dark)").matches ? "oklch(0.78 0.12 266)" : "oklch(0.45 0.25 266)", hot: "", max: 1300 });
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches, deep = [...list].sort((a, b) => (b.claims > 0) - (a.claims > 0) || b.id - a.id);
+  return el("main", { class: "shelf" }, el("header", {}, logo(), el("nav", {}, el("button", { class: "seek new", onclick: newPage }, "Write"), seek())),
+    list.length ? el("div", { class: "posters" }, deep.map(poster)) : el("section", { class: "empty" }, el("p", {}, "Nothing here yet. Give it a seed:"), el("code", {}, 'bun kap dig "why sourdough bread fails"')),
+    mine.length > 0 && el("div", { class: "sheets" }, mine.map((n) => {
+      const c = el("canvas", { "aria-hidden": "true" }), a = el("a", { href: `#/n/${n.id}`, class: "poster sheet" }, el("h2", {}, n.title || "Untitled"), c);
+      paint(a, 0); const text = asText(n); if (text.length) makeDrop(c, text, { ink: dark ? "oklch(0.78 0.12 266)" : "oklch(0.45 0.25 266)", hot: "", max: 700 });
       return a;
-    }), list.map((t) => {
-      const c = el("canvas", { "aria-hidden": "true" }), a = el("a", { href: `#/${t.id}`, class: "poster" }, el("h2", {}, t.title || t.seed), c,
-        el("small", {}, el("span", {}, t.project), el("span", {}, t.claims ? `${plural(t.claims, "claim")}, ${plural(t.sources, "source")}` : "Just started")));
-      const { ink, hot } = paint(a, t.id);
-      if (t.top.length) makeDrop(c, t.top.map((text, id) => ({ id, text })), { ink, hot, max: 1300 });
-      return a;
-    })) : el("section", { class: "empty" }, el("p", {}, "Nothing here yet. Give it a seed:"), el("code", {}, 'bun kap dig "why sourdough bread fails"')));
+    })));
 }
 
 function book(t, qid) {

@@ -5,15 +5,27 @@ const widths = new Map();
 const pen = document.createElement("canvas").getContext("2d");
 const adv = (c) => { let w = widths.get(c); if (w === undefined) { pen.font = SANS; widths.set(c, (w = pen.measureText(c).width / 100)); } return w; };
 
-export async function makeDrop(canvas, claims, { ink, hot, max = 3000, onpoint, onpick }) {
+export async function makeDrop(canvas, claims, { ink, hot, under = "", max = 3000, onpoint, onpick }) {
   await document.fonts.load(SANS);
   let words = [], lines = [], lit = new Set(), read = null, frame = 0, scale = 1, size0 = "";
   const load = (list) => { words = []; let used = 0; for (const c of list) { if (used && used + c.text.length > max) break; used += c.text.length; for (const w of c.text.split(/\s+/)) words.push({ w, id: c.id, a: [...w].reduce((n, ch) => n + adv(ch), 0) }); } };
   load(claims);
 
+  /** `pad` leaves room between the letters and the edge of a filled drop. */
+  function shape(W, H, pad = 0) {
+    const O = Math.min(W / 2 - 4, H * 0.345), R = O * (1 - pad), cx = W / 2, cy = H / 2 + O * 0.44, tip = cy - R * 1.88, end = cy + R;
+    return { R, cx, tip, cy, end, half: (y) => (y >= cy ? Math.sqrt(Math.max(0, R * R - (y - cy) ** 2)) : y > tip ? R * Math.sin((Math.PI / 2) * ((y - tip) / (cy - tip))) ** 1.75 : 0) };
+  }
+  function body(g, W, H, d) {
+    const { cx, tip, end, half } = shape(W, H), n = 240, at = (i) => tip + ((end - tip) * (1 - Math.cos((Math.PI * i) / n))) / 2;
+    g.setTransform(d, 0, 0, d, 0, 0); g.beginPath(); g.moveTo(cx, tip);
+    for (let i = 1; i <= n; i++) g.lineTo(cx + half(at(i)), at(i));
+    for (let i = n; i > 0; i--) g.lineTo(cx - half(at(i)), at(i));
+    g.closePath(); g.fillStyle = under; g.fill(); g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
   function layout(W, H, mult, keep) {
-    const R = Math.min(W / 2 - 4, H * 0.345), cx = W / 2, tip = H / 2 - R * 1.44, cy = tip + R * 1.88, end = cy + R;
-    const half = (y) => (y >= cy ? Math.sqrt(Math.max(0, R * R - (y - cy) ** 2)) : y > tip ? R * Math.sin((Math.PI / 2) * ((y - tip) / (cy - tip))) ** 1.75 : 0);
+    const { R, cx, tip, cy, end, half } = shape(W, H, under ? 0.07 : 0);
     const size = (y) => mult * (0.34 + 0.66 * (Math.max(0, half(y)) / R) ** 1.4);
     let y = tip + R * 0.1, k = 0;
     const out = [];
@@ -65,7 +77,7 @@ export async function makeDrop(canvas, claims, { ink, hot, max = 3000, onpoint, 
     if (!words.length) { lines = []; return; }
     let lo = 3, hi = H / 5;
     for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; layout(W, H, m) > 0 ? (hi = m) : (lo = m); }
-    lines = layout(W, H, lo, true); letters(base.getContext("2d"), d, ink, () => true); draw();
+    lines = layout(W, H, lo, true); if (under) body(base.getContext("2d"), W, H, d); letters(base.getContext("2d"), d, ink, () => true); draw();
   }
 
   const hit = (e) => {

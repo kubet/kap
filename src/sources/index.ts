@@ -1,17 +1,22 @@
 import type { Segment } from "../text.ts";
 import { NoTranscript, YouTube, type Transcript, type Video } from "../youtube.ts";
 import { arxiv } from "./arxiv.ts";
+import { bluesky } from "./bluesky.ts";
 import { books } from "./books.ts";
 import { crossref } from "./crossref.ts";
+import { europepmc } from "./europepmc.ts";
+import { feed } from "./feed.ts";
 import { github } from "./github.ts";
 import { hackernews } from "./hackernews.ts";
 import { esc } from "./http.ts";
 import { stackexchange } from "./stackexchange.ts";
 import type { Context, WebSource } from "./types.ts";
-import { web, x } from "./web.ts";
+import { web } from "./web.ts";
+import { wikidata } from "./wikidata.ts";
 import { wikipedia } from "./wikipedia.ts";
+import { x } from "./x.ts";
 
-const ALL: WebSource[] = [web, hackernews, x, wikipedia, arxiv, crossref, github, stackexchange, books];
+const ALL: WebSource[] = [web, hackernews, bluesky, x, feed, wikipedia, wikidata, arxiv, europepmc, crossref, github, stackexchange, books];
 /** KAP_SOURCES picks a subset ("wikipedia,arxiv"), or "none" for YouTube only. KAP_WEB_SEARCH=0 turns the paid ones off. */
 const allowed = (process.env.KAP_SOURCES ?? "").split(",").map((s) => s.trim()).filter(Boolean), paid = process.env.KAP_WEB_SEARCH !== "0";
 for (const n of allowed) if (n !== "none" && !ALL.some((s) => s.name === n)) throw new Error(`KAP_SOURCES: unknown source "${n}", known: ${ALL.map((s) => s.name).join(", ")}`);
