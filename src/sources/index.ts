@@ -12,10 +12,10 @@ import { web, x } from "./web.ts";
 import { wikipedia } from "./wikipedia.ts";
 
 const ALL: WebSource[] = [web, hackernews, x, wikipedia, arxiv, crossref, github, stackexchange, books];
-/** KAP_SOURCES picks a subset ("wikipedia,arxiv"), or "none" for YouTube only. */
-const allowed = process.env.KAP_SOURCES?.split(",").map((s) => s.trim()).filter(Boolean);
-for (const n of allowed ?? []) if (n !== "none" && !ALL.some((s) => s.name === n)) throw new Error(`KAP_SOURCES: unknown source "${n}", known: ${ALL.map((s) => s.name).join(", ")}`);
-const ON = allowed ? ALL.filter((s) => allowed.includes(s.name)) : ALL;
+/** KAP_SOURCES picks a subset ("wikipedia,arxiv"), or "none" for YouTube only. Paid sources are off unless named there or KAP_WEB_SEARCH=1. */
+const allowed = (process.env.KAP_SOURCES ?? "").split(",").map((s) => s.trim()).filter(Boolean), paid = process.env.KAP_WEB_SEARCH === "1";
+for (const n of allowed) if (n !== "none" && !ALL.some((s) => s.name === n)) throw new Error(`KAP_SOURCES: unknown source "${n}", known: ${ALL.map((s) => s.name).join(", ")}`);
+const ON = ALL.filter((s) => (allowed.length ? allowed.includes(s.name) : !s.paid) || (paid && s.paid));
 
 export const WEB = ON.map((s) => s.name);
 export const isWeb = (kind: string) => WEB.includes(kind);
@@ -45,7 +45,7 @@ export class Sources {
   async find(kind: string, value: string): Promise<Video[]> {
     if (kind === "search" || kind === "related" || kind === "channel") return this.yt[kind](value);
     const s = ON.find((x) => x.name === kind);
-    if (!s) throw new Error(`unknown source "${kind}"`);
+    if (!s) throw new Error(ALL.some((x) => x.name === kind && x.paid) ? `"${kind}" uses paid web search, which is off: set KAP_WEB_SEARCH=1` : `unknown source "${kind}"`);
     return s.search(value, this.ctx);
   }
   async transcript(id: string): Promise<Transcript> {

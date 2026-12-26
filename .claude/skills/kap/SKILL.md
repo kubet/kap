@@ -42,8 +42,8 @@ You are the researcher. kap finds videos, reads transcripts, extracts quoted cla
 
 YouTube is the main source. Add others only where they clearly fit; often none do. A mystery story has no use for GitHub.
 
-- `web`: articles, studies, official pages. A plain question or 3-8 words. Costs $0.01 per search.
-- `x`: posts by practitioners; finds few, so only as an extra. Costs $0.01 per search.
+- `web`: articles, studies, official pages. A plain question or 3-8 words. Off unless `KAP_WEB_SEARCH=1`; about $0.025 per search.
+- `x`: posts by practitioners; finds few, so only as an extra. Same switch and price.
 - `crossref`: abstracts of journal articles in any field. 3-6 keywords.
 - `hackernews`: experience and arguments about software, startups, science. 2-4 keywords.
 - `wikipedia`: background facts. Title or keywords.

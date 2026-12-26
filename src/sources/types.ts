@@ -19,6 +19,8 @@ export type WebSource = {
   /** Full plain text, one paragraph per line. */
   read(ref: string): Promise<string>;
   url(ref: string): string;
+  /** True if every search costs extra. Such a source is off until the user turns it on. */
+  paid?: boolean;
   /** True if url() shows the text itself, so a link can jump to the quoted words. */
   quotable?: boolean;
 };

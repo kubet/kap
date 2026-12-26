@@ -10,8 +10,8 @@ const PUBMED = /^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)/; // a library, no
 const clean = (u: string) => { const x = new URL(u); for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid|gclid)/.test(k)) x.searchParams.delete(k); x.hash = ""; return x.href; };
 
 export const web: WebSource = {
-  name: "web", prefix: "web", label: "Web", quotable: true,
-  guide: "articles, studies, documentation and news from the open web. Good for facts, numbers and expert writing. Each search costs $0.012, as much as reading two videos, so use it only for what videos will not say. Value: a plain question or 3-8 words.",
+  name: "web", prefix: "web", label: "Web", quotable: true, paid: true,
+  guide: "articles, studies, documentation and news from the open web. Good for facts, numbers and expert writing. Each search costs about $0.025, as much as reading several videos, so use it only for what videos will not say. Value: a plain question or 3-8 words.",
   url: (ref) => ref,
   async search(q, ctx) {
     const hits = await ctx.web(`Find the 12 most useful pages about: ${q}\nPrefer primary sources, studies, official pages and people with first-hand knowledge. Avoid content farms, listicles and shops.`);
@@ -56,11 +56,11 @@ async function page(ref: string): Promise<string> {
 
 const post = async (ref: string) => { const t = (await json(`https://api.fxtwitter.com/status/${ref}`)).tweet; if (!t) throw new Error("post not available"); return t; };
 export const x: WebSource = {
-  name: "x", prefix: "x", label: "X", unit: "likes",
-  guide: "short posts by practitioners, founders and researchers: opinions, launches, first-hand results. Few posts can be found, and each search costs $0.012, so use it rarely. Value: 2-6 keywords.",
+  name: "x", prefix: "x", label: "X", unit: "likes", paid: true,
+  guide: "short posts by practitioners, founders and researchers: opinions, launches, first-hand results. Few posts can be found, and each search costs about $0.025, so use it rarely. Value: 2-6 keywords.",
   url: (ref) => `https://x.com/i/status/${ref}`,
   async search(q, ctx) {
-    const hits = await ctx.web(`Find individual posts on x.com (addresses containing /status/) about: ${q}\nTry several different wordings. Prefer people with first-hand knowledge.`, ["x.com"]);
+    const hits = await ctx.web(`Find individual posts on x.com (addresses containing /status/) about: ${q}\nPrefer people with first-hand knowledge.`, ["x.com"]);
     const ids = [...new Set(hits.map((h) => h.url.match(/\/status\/(\d+)/)?.[1]).filter((id) => id !== undefined))].slice(0, 15);
     const posts = await Promise.all(ids.map((id) => post(id).catch(() => null)));
     return posts.filter((t) => t).map((t) => item({ id: `x:${t.id}`, title: t.text.slice(0, 120), channel: `@${t.author.screen_name}`, views: t.likes ?? 0, ageDays: daysSince(t.created_timestamp * 1000), duration: 60, snippet: `${t.author.name}, ${t.author.followers ?? 0} followers: ${t.text.slice(0, 300)}` }));
