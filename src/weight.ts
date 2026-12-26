@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { arr, bool, int, obj, oneOf, str, type LLM } from "./llm.ts";
 
-/** How close a source is to what it talks about. The number is how far one such voice alone can be relied on. */
-export const BASIS = { study: 0.85, official: 0.8, expert: 0.75, firsthand: 0.7, reporting: 0.5, commentary: 0.35 } as const;
+/** How close a source is to what it talks about. The number is how far one such voice alone can be relied on. One study is not yet strong (0.75); a second independent voice makes it so. */
+export const BASIS = { study: 0.74, official: 0.8, expert: 0.7, firsthand: 0.7, reporting: 0.5, commentary: 0.35 } as const;
 type Basis = keyof typeof BASIS;
 export type Backing = { claim_id: number; video_id: string; channel: string; kind: string; basis: Basis | null; sells: number | null; voice: string | null; published: number | null; views: number; ages?: number | null };
 export type Weight = { weight: number; level: "strong" | "fair" | "thin"; voices: number; newest: number | null; why: string };

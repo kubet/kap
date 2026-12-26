@@ -31,6 +31,11 @@ test("a study outweighs a commentator, and two commentators do not make it stron
   expect(weigh([b({ basis: "commentary" }), b({ basis: "commentary", channel: "B" })], 365, now).level).not.toBe("strong");
 });
 
+test("one study is fair, a second independent one makes it strong", () => {
+  expect(weigh([b({ basis: "study" })], 365, now).level).toBe("fair");
+  expect(weigh([b({ basis: "study" }), b({ basis: "study", channel: "B" })], 365, now).level).toBe("strong");
+});
+
 test("finds when a page was published", () => {
   const at = Date.UTC(2025, 5, 23);
   expect(published('<meta property="article:published_time" content="2025-06-23T00:00:00Z">')).toBe(at);

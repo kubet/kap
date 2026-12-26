@@ -1,3 +1,4 @@
+import { bodyText } from "../src/sources/europepmc.ts";
 import { expect, test } from "bun:test";
 import { entries } from "../src/sources/feed.ts";
 import { readable } from "../src/sources/web.ts";
@@ -24,4 +25,9 @@ test("reads articles without the menu, and product pages that are no article", (
   expect(article).toContain("Rye ferments faster"); expect(article).not.toContain("Home of the bread shop");
   const cards = Array.from({ length: 20 }, (_, i) => `<div><h3>Plan number ${i}</h3><div>Costs ${i} dollars each month for the whole team</div></div>`).join("");
   expect(readable(`<html><body><main>${cards}</main></body></html>`)).toContain("Costs 19 dollars each month");
+});
+
+test("a paper's body is read without its tables, figures and reference marks", () => {
+  expect(bodyText('<article><front>x</front><body><sec><title>Results</title><p>Arms reach<xref rid="b1"/> in <xref ref-type="fig">Fig 1</xref>two steps.</p><fig id="f"><p>caption</p></fig><p>More.</p></sec></body></article>').replace(/\s+/g, " ")).toBe("Results Arms reach in two steps. More.");
+  expect(bodyText("<article><front>only a summary</front></article>")).toBe("");
 });
