@@ -56,7 +56,7 @@ Video, papers, encyclopedias, forums, code and old books, read by kap itself. Pa
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:0.4.0 --entrypoint "kap open" --wait
+pt template build kap --image ghcr.io/kubet/kap:0.4.1 --entrypoint "kap open" --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
 pt sandbox create --name kap -t kap --secret openai --env OPENAI_API_KEY=injected   # prints the sandbox id
 pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 < /dev/null &'

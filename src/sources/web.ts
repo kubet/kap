@@ -28,11 +28,17 @@ export const web: WebSource = {
   },
 };
 
-/** The article itself, without menus, ads and comments: the reader mode of Firefox. */
+/** The article itself, without menus, ads and comments: the reader mode of Firefox. Product and pricing pages are no article, so there every full line counts. */
+export function readable(html: string): string {
+  const lines = (h: string, min: number) => htmlToText(h).split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter((l) => l.length > min);
+  const main = lines(new Readability(parseHTML(html).document as any).parse()?.content ?? "", 0).join("\n");
+  if (main.length >= 1200) return main;
+  const body = html.match(/<main\b[\s\S]*<\/main>/i)?.[0] ?? html.match(/<body\b[\s\S]*/i)?.[0] ?? html;
+  const all = [...new Set(lines(body.replace(/<(aside|form|button|noscript|iframe)\b[\s\S]*?<\/\1>/gi, " "), 25))].join("\n");
+  return all.length > 2 * main.length ? all : main;
+}
 export async function article(ref: string): Promise<string> {
-  const { text: html } = await page(ref);
-  const main = new Readability(parseHTML(html).document as any).parse()?.content ?? "";
-  const text = htmlToText(main).split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+  const text = readable((await page(ref)).text);
   if (text.length < 400) throw new NoTranscript("no readable text, or a wall for programs");
   return text;
 }
