@@ -1,0 +1,80 @@
+import { limiter, sleep } from "./text.ts";
+
+export const MODELS = {
+  fast: process.env.KAP_MODEL_FAST || "gpt-6-luna", // triage, extraction, dedupe
+  write: process.env.KAP_MODEL_WRITE || "gpt-6.1-terra", // wiki pages
+  think: process.env.KAP_MODEL_THINK || "gpt-6.2-sol", // planning, steering
+};
+// USD per 1M tokens [input, cached input, output]. Standard tier, checked 2026-12-26.
+const PRICE: Record<string, [number, number, number]> = {
+  "gpt-6-luna": [0.1, 0.01, 0.5],
+  "gpt-6.1-terra": [1, 0.05, 5],
+  "gpt-6.2-sol": [2, 0.1, 10],
+  "gpt-6.3-astra": [8, 0.4, 40],
+  "text-embedding-3-small": [0.02, 0.02, 0],
+};
+const FALLBACK_PRICE: [number, number, number] = [8, 0.4, 40]; // unknown model: over-count rather than overspend
+
+export type Schema = Record<string, unknown>;
+export const obj = (properties: Record<string, Schema>): Schema => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+export const arr = (items: Schema): Schema => ({ type: "array", items });
+export const str: Schema = { type: "string" }, int: Schema = { type: "integer" }, bool: Schema = { type: "boolean" };
+export const nullable = (type: string): Schema => ({ type: [type, "null"] });
+export const oneOf = (...v: string[]): Schema => ({ type: "string", enum: v });
+
+export class LLM {
+  private gate = limiter(8);
+  constructor(private onCost: (usd: number) => void) {
+    if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not set");
+  }
+
+  private async post(path: string, body: unknown): Promise<any> {
+    for (let attempt = 0; ; attempt++) {
+      let status = 0, detail = "";
+      try {
+        const r = await fetch(`https://api.openai.com/v1/${path}`, {
+          method: "POST", signal: AbortSignal.timeout(180_000),
+          headers: { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (r.ok) return await r.json();
+        status = r.status;
+        const e: any = await r.json().catch(() => ({}));
+        detail = `${e.error?.code ?? ""} ${e.error?.message ?? ""}`.trim();
+      } catch (e) { detail = (e as Error).message; }
+      const retry = (status === 0 || status === 429 || status >= 500) && !detail.includes("insufficient_quota");
+      if (!retry || attempt >= 4) throw new Error(`OpenAI ${path} failed (${status || "network"}): ${detail}`);
+      await sleep(1000 * 2 ** attempt + Math.random() * 500);
+    }
+  }
+
+  private bill(model: string, input: number, cached: number, output: number) {
+    const [i, c, o] = PRICE[model] ?? FALLBACK_PRICE;
+    this.onCost(((input - cached) * i + cached * c + output * o) / 1e6);
+  }
+
+  json<T>(tier: keyof typeof MODELS, system: string, input: string, schema: Schema, effort = "low"): Promise<T> {
+    return this.gate(async () => {
+      const model = MODELS[tier];
+      const r = await this.post("responses", {
+        model, store: false, instructions: system, input, reasoning: { effort }, max_output_tokens: 16_000,
+        text: { format: { type: "json_schema", name: "out", strict: true, schema } },
+      });
+      this.bill(model, r.usage?.input_tokens ?? 0, r.usage?.input_tokens_details?.cached_tokens ?? 0, r.usage?.output_tokens ?? 0);
+      const text = (r.output ?? []).flatMap((o: any) => o.content ?? []).filter((c: any) => c.type === "output_text").map((c: any) => c.text).join("");
+      if (r.status !== "completed" || !text) throw new Error(`${model} returned no usable output (${r.status}: ${r.incomplete_details?.reason ?? "refused or empty"})`);
+      return JSON.parse(text) as T;
+    });
+  }
+
+  /** Unit-length vectors, so a dot product is cosine similarity. */
+  async embed(texts: string[]): Promise<Float32Array[]> {
+    const model = "text-embedding-3-small", out: Float32Array[] = [];
+    for (let i = 0; i < texts.length; i += 256) {
+      const r = await this.gate(() => this.post("embeddings", { model, dimensions: 512, input: texts.slice(i, i + 256).map((t) => t.slice(0, 16_000) || " ") }));
+      this.bill(model, r.usage.total_tokens, 0, 0);
+      for (const d of r.data) out.push(Float32Array.from(d.embedding));
+    }
+    return out;
+  }
+}

@@ -1,0 +1,47 @@
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+export function openDb(path = process.env.KAP_DB || join(import.meta.dir, "../data/kap.db")) {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path, { create: true, strict: true });
+  db.exec(`
+PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;
+CREATE TABLE IF NOT EXISTS run (id INTEGER PRIMARY KEY, seed TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', brief TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active', round INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, stop_reason TEXT, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS question (id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES run(id), text TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open', note TEXT NOT NULL DEFAULT '', emb BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS probe (id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES run(id), kind TEXT NOT NULL, value TEXT NOT NULL, why TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'queued', round INTEGER, found INTEGER NOT NULL DEFAULT 0, UNIQUE (run_id, kind, value));
+CREATE TABLE IF NOT EXISTS video (run_id INTEGER NOT NULL REFERENCES run(id), id TEXT NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, channel_id TEXT NOT NULL,
+  views INTEGER NOT NULL, age_days REAL, duration INTEGER NOT NULL, snippet TEXT NOT NULL, probe_id INTEGER REFERENCES probe(id),
+  sim REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'seen', note TEXT NOT NULL DEFAULT '', judged INTEGER, new_claims INTEGER NOT NULL DEFAULT 0, round INTEGER, PRIMARY KEY (run_id, id));
+CREATE TABLE IF NOT EXISTS transcript (video_id TEXT PRIMARY KEY, lang TEXT NOT NULL, auto INTEGER NOT NULL, segments TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS passage (video_id TEXT NOT NULL, t INTEGER NOT NULL, text TEXT NOT NULL, emb BLOB NOT NULL, PRIMARY KEY (video_id, t));
+CREATE TABLE IF NOT EXISTS claim (id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES run(id), question_id INTEGER REFERENCES question(id), text TEXT NOT NULL, kind TEXT NOT NULL,
+  emb BLOB NOT NULL, round INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS evidence (claim_id INTEGER NOT NULL REFERENCES claim(id), video_id TEXT NOT NULL, channel TEXT NOT NULL, t INTEGER NOT NULL, quote TEXT NOT NULL,
+  UNIQUE (claim_id, video_id));
+CREATE TABLE IF NOT EXISTS conflict (a INTEGER NOT NULL REFERENCES claim(id), b INTEGER NOT NULL REFERENCES claim(id), PRIMARY KEY (a, b));
+CREATE TABLE IF NOT EXISTS page (run_id INTEGER NOT NULL REFERENCES run(id), key TEXT NOT NULL, hash TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (run_id, key));
+CREATE INDEX IF NOT EXISTS claim_run ON claim (run_id);
+CREATE INDEX IF NOT EXISTS evidence_video ON evidence (video_id);`);
+  if (!db.query("SELECT 1 FROM pragma_table_info('run') WHERE name = 'project'").get()) db.exec("ALTER TABLE run ADD COLUMN project TEXT NOT NULL DEFAULT ''");
+  if (!db.query("SELECT 1 FROM pragma_table_info('video') WHERE name = 'likes'").get()) db.exec("ALTER TABLE video ADD COLUMN likes INTEGER; ALTER TABLE video ADD COLUMN subs INTEGER;");
+  return db;
+}
+
+export const toBlob = (v: Float32Array) => new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+export const fromBlob = (b: Uint8Array) => new Float32Array(b.slice().buffer);
+
+export type Run = { id: number; project: string; seed: string; title: string; brief: string; status: string; round: number; cost: number; stop_reason: string | null };
+export type Question = { id: number; text: string; status: string; note: string; emb: Uint8Array };
+export type Claim = { id: number; question_id: number | null; text: string; kind: string; emb: Uint8Array; round: number; support: number; views: number; likes: number | null; source: string };
+
+/** Support counts distinct channels, so one creator repeating themselves is still one voice. Views and likes are those of the most watched source (SQLite fills bare columns from the MAX row). */
+export const claimsOf = (db: Database, run: number) => db.query<Claim, [number]>(
+  `SELECT c.*, COUNT(DISTINCT e.channel) support, COALESCE(MAX(v.views), 0) views, v.likes, COALESCE(v.id, '') source FROM claim c LEFT JOIN evidence e ON e.claim_id = c.id LEFT JOIN video v ON v.id = e.video_id AND v.run_id = c.run_id
+   WHERE c.run_id = ? GROUP BY c.id ORDER BY support DESC, views DESC, c.id`).all(run);
+export const questions = (db: Database, run: number) => db.query<Question, [number]>("SELECT * FROM question WHERE run_id = ? ORDER BY id").all(run);
+export const conflicts = (db: Database, run: number) => db.query<{ a: number; b: number }, [number]>(
+  `SELECT k.a, k.b FROM conflict k JOIN claim x ON x.id = k.a WHERE x.run_id = ?`).all(run);

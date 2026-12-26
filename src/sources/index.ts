@@ -1,0 +1,57 @@
+import type { Segment } from "../text.ts";
+import { NoTranscript, YouTube, type Transcript, type Video } from "../youtube.ts";
+import { arxiv } from "./arxiv.ts";
+import { books } from "./books.ts";
+import { github } from "./github.ts";
+import { hackernews } from "./hackernews.ts";
+import { esc } from "./http.ts";
+import { stackexchange } from "./stackexchange.ts";
+import type { WebSource } from "./types.ts";
+import { wikipedia } from "./wikipedia.ts";
+
+const ALL: WebSource[] = [hackernews, wikipedia, arxiv, github, stackexchange, books];
+/** KAP_SOURCES picks a subset ("wikipedia,arxiv"), or "none" for YouTube only. */
+const allowed = process.env.KAP_SOURCES?.split(",").map((s) => s.trim()).filter(Boolean);
+for (const n of allowed ?? []) if (n !== "none" && !ALL.some((s) => s.name === n)) throw new Error(`KAP_SOURCES: unknown source "${n}", known: ${ALL.map((s) => s.name).join(", ")}`);
+const ON = allowed ? ALL.filter((s) => allowed.includes(s.name)) : ALL;
+
+export const WEB = ON.map((s) => s.name);
+export const isWeb = (kind: string) => WEB.includes(kind);
+export const isYouTube = (id: string) => !id.includes(":"); // other ids are prefixed: "hn:123"
+const split = (id: string) => ({ source: ALL.find((s) => s.prefix === id.slice(0, id.indexOf(":"))), ref: id.slice(id.indexOf(":") + 1) });
+export const sourceName = (id: string) => (isYouTube(id) ? "YouTube" : split(id).source?.label ?? "Web");
+export const unit = (id: string) => (isYouTube(id) ? "views" : split(id).source?.unit ?? "");
+
+export const GUIDE = ON.length ? `YouTube is the main source. Other sources are supplements: use one only when it clearly fits the topic, often none.\n${ON.map((s) => `${s.name}: ${s.guide}`).join("\n")}` : "YouTube is the only source.";
+
+/** Deep link: the second in a video, or the quoted words on a page. */
+export function link(id: string, t: number, quote = ""): string {
+  if (isYouTube(id)) return `https://youtu.be/${id}?t=${t}`;
+  const { source, ref } = split(id), words = quote.trim().split(/\s+/).slice(0, 8).join(" ");
+  return source ? source.url(ref) + (words && source.quotable ? `#:~:text=${esc(words)}` : "") : "";
+}
+
+/** Paragraphs become segments 20 "seconds" apart, so the windows made for transcripts also work on text. */
+export function paragraphs(text: string): Segment[] {
+  return text.split(/\n+/).map((p) => p.replace(/\s+/g, " ").trim()).filter((p) => p.length > 1).flatMap((p) => (p.length > 1500 ? p.match(/[\s\S]{1,1000}(?:\s|$)|\S+/g) ?? [p] : [p])).map((text, i) => ({ t: i * 20, text: text.trim() }));
+}
+
+export class Sources {
+  constructor(private yt = new YouTube()) {}
+  suggest(q: string) { return this.yt.suggest(q); }
+  stats(id: string) { return this.yt.stats(id); }
+  async find(kind: string, value: string): Promise<Video[]> {
+    if (kind === "search" || kind === "related" || kind === "channel") return this.yt[kind](value);
+    const s = ON.find((x) => x.name === kind);
+    if (!s) throw new Error(`unknown source "${kind}"`);
+    return s.search(value);
+  }
+  async transcript(id: string): Promise<Transcript> {
+    if (isYouTube(id)) return this.yt.transcript(id);
+    const { source, ref } = split(id);
+    if (!source) throw new Error(`unknown source for "${id}"`);
+    const segments = paragraphs(await source.read(ref));
+    if (!segments.length) throw new NoTranscript("no readable text");
+    return { lang: "en", auto: false, segments };
+  }
+}
