@@ -37,12 +37,15 @@ export class Engine {
     const { seed } = this.run(id);
     const hints = await this.yt.suggest(seed).catch(() => [] as string[]);
     const p = await this.llm.json<Plan>("think:plan",
-      `You plan deep research, mainly from YouTube transcripts. From a seed, write: a short title; a 2-3 sentence brief stating what a sharp reader wants to know; 4-6 specific, answerable, non-overlapping questions; and 5-7 YouTube searches.
+      `You plan deep research, mainly from YouTube transcripts. From a seed, write: a short title; a 2-3 sentence brief stating what a sharp reader wants to know; the map; the questions; and the YouTube searches.
+map: the 8-12 parts a good book on this would have a chapter or section for, 2-6 words each. Cover the whole of what the seed asks: every main cause, step, ingredient, choice, danger and school of thought, the plain basics included, not only the parts that are hard or disputed.
+questions: 6-8 that together cover every part of the map. A part nobody asks about is never researched, so join neighboring parts in one question rather than drop one. Each names the concrete things it wants to know, can be answered from sources, and does not overlap with another.
+searches: 6-9 YouTube searches, so that each question is served by at least one.
 Searches must differ in angle, not wording: practitioners showing real work, expert talks or interviews, post-mortems and failures, critics, hard numbers. Write them the way titles are written (3-7 words).
 other: searches in other sources. Before you write them, go through the whole list below and pick every source that holds a kind of witness this topic needs and video lacks: who measured it, who defined it, who has the problem in practice, who shows it with their hands. Each one you pick gets its best query. A second query to the same source is worth it only when another question needs different evidence.
 ${FREE_GUIDE}`,
       `Seed: ${seed}\nYouTube autocomplete: ${hints.slice(0, 12).join("; ")}`,
-      obj({ title: str, brief: str, questions: arr(str), searches: arr(str), other: arr(obj({ source: oneOf(...(FREE.length ? FREE : ["none"])), query: str })) }), "medium");
+      obj({ title: str, brief: str, map: arr(str), questions: arr(str), searches: arr(str), other: arr(obj({ source: oneOf(...(FREE.length ? FREE : ["none"])), query: str })) }), "medium");
     await this.applyPlan(id, p);
   }
 
@@ -234,7 +237,7 @@ min_views: the fewest views a YouTube video on this topic needs to be worth read
 Mix kinds of sources: videos show how it is done and what people think, papers and official pages hold the evidence and the exact numbers, discussions hold experience, and a page that a good source links to is often the origin. For each open question take the kind that can settle it.
 Dates matter as much as the topic changes: here a statement loses half its worth in about ${half > 700 ? `${Math.round(half / 365)} years` : `${half} days`}. Between two that fill the same need, weigh that against views.
 Who speaks matters: the maker or authority itself, a study, an expert or someone who did it beats someone retelling it. One company is one voice, however many sites and channels it has.
-Spread over independent voices, so claims can be confirmed or disputed by someone else, and cover every open question and search goal.
+Spread over independent voices, so claims can be confirmed or disputed by someone else, and cover every open question and search goal: first one or two good sources for each question, then more for those that need confirmation.
 read: your reading list, best first. Prices include note taking and cross-checking. Planning a round costs far more than reading a source, so while the list holds good sources for the open questions, take them now, up to about the budget left; stop where quality ends, not earlier.
 why: one short sentence. ${DATA}`,
       `${known}

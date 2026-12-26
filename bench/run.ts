@@ -8,8 +8,8 @@ import type { Segment } from "../src/text.ts";
 import TOPICS from "./topics.json";
 
 const root = join(import.meta.dir, ".."), arg = (n: string, d: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const arms = process.argv.slice(2).filter((a) => !a.startsWith("--")), budget = arg("budget", "0.10"), topics = TOPICS.slice(0, Number(arg("topics", "99")));
-if (arms.length < 2) { console.log("usage: bun bench <version> <version> [--budget=0.10] [--topics=3]\nversion: a git ref, optionally with settings: main,KAP_MODEL_THINK=gpt-6.1-terra"); process.exit(1); }
+const arms = process.argv.slice(2).filter((a) => !a.startsWith("--")), budget = arg("budget", "0.10"), skip = Number(arg("skip", "0")), topics = TOPICS.slice(skip, skip + Number(arg("topics", "99")));
+if (arms.length < 2) { console.log("usage: bun bench <version> <version> [--budget=0.10] [--topics=3] [--skip=0]\nversion: a git ref, optionally with settings: main,KAP_MODEL_THINK=gpt-6.1-terra"); process.exit(1); }
 const out = join(root, "data/bench", new Date().toISOString().replace(/[:.]/g, "-"));
 mkdirSync(out, { recursive: true });
 
