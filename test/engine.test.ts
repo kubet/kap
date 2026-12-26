@@ -145,9 +145,11 @@ test("the model sees views, likes and price, and alone decides what is read", as
 });
 
 test("fan-out: recommendations are opened first, then the model chooses again from the bigger list", async () => {
-  const { llm } = chooser((l, call) => (call === 1 ? { expand: [at(l, "a")], read: [] } : { expand: [], read: [at(l, "b")] }));
+  const lists: string[] = [];
+  const { llm } = chooser((l) => ({ expand: [], read: [at(l, "b")] }), (sys, i) => (sys.startsWith("Pick the videos whose") ? (lists.push(i), { expand: lists.length === 1 ? [0] : [] }) : undefined));
   const db = await task(llm, source({ search: async () => [vid("a")], related: async (id) => (id === "a" ? [vid("b")] : []) }));
   expect(db.query("SELECT id FROM video WHERE status = 'read'").all()).toEqual([{ id: "b" }]);
+  expect(lists).toHaveLength(2); // asked again after new finds, and the reading list was made once
 });
 
 test("a video without captions is replaced by the next candidate", async () => {
