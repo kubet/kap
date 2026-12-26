@@ -46,7 +46,7 @@ YouTube is the main one. When they fit: Hacker News, Wikipedia, arXiv, GitHub, S
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --repo https://github.com/kubet/kap --wait
+pt template build kap --image ghcr.io/kubet/kap:latest --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
 pt sandbox create --name kap -t kap                  # prints the sandbox id
 pt secret bind openai --sandbox <id> --env-name OPENAI_API_KEY
@@ -55,7 +55,7 @@ pt sandbox exec <id> 'tail -5 /data/log'             # a dig takes a few minutes
 pt sandbox exec <id> 'tar czf /tmp/wiki.tgz -C /data wiki' && pt sandbox cp <id>:/tmp/wiki.tgz .
 ```
 
-The key is added to requests outside the box and never stored in it. The same `Dockerfile` runs on any host.
+The key is added to requests outside the box and never stored in it. The image is rebuilt on every push to `main` and runs on any host.
 
 ## Good to know
 
