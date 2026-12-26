@@ -39,13 +39,21 @@ kbd { font: 500 14px/1 "Barlow Condensed", sans-serif; border: 1px solid current
 .close canvas { position: absolute; width: 190%; height: 210%; left: 6%; top: 4% }
 .close small { display: grid; justify-items: start; gap: 0 }
 /* a wide poster: words on the left, the drop owns the right */
-.poster { container-type: inline-size }
+.posters > a { container-type: inline-size }
 .poster small { grid-row: 3 }
 @container (min-width: 640px) {
   .says { width: 47% } .poster h2 { font-size: clamp(50px, 9cqw, 92px); line-height: .92 } .says p { font: clamp(22px, 2.9cqw, 30px)/1.2 var(--serif); margin-top: 22px }
   .ink { position: absolute; inset: 24px 2% 24px auto; width: 48%; margin: 0 } .ink canvas { height: 100% }
   .close .ink { position: absolute; inset: 0 0 0 auto; width: 52% } .close canvas { width: 150%; height: 158%; left: 0; top: -14% }
 }
+/* with a picture: it runs to the edges of the poster, or fills the drop */
+.pic { grid-template-rows: none; display: flex; flex-direction: column } .pic .ink { flex: 1; min-height: 0; margin: 0 -28px } .pic .ink img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .7s cubic-bezier(.2, .8, .2, 1) }
+.pic:hover .ink img { transform: scale(1.035) } .pic .ink { overflow: hidden } .pic small { margin-top: 18px }
+.pic .says p { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
+.pic.top .ink { order: -1; margin: -26px -28px 22px } .pic.low .ink { margin: 22px -28px -22px; order: 3 } .pic.low small { margin-top: 12px }
+.pic.lens .ink { margin: 20px 0 0; min-height: 0; position: relative } .pic.wide .ink { margin-top: 20px } .pic.lens .ink img { position: absolute; inset: 0; -webkit-mask: var(--lens) center/contain no-repeat; mask: var(--lens) center/contain no-repeat }
+.poster { --lens: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 160'%3E%3Cpath d='M60 0C70 38 116 64 116 103A56 56 0 0 1 4 103C4 64 50 38 60 0Z'/%3E%3C/svg%3E") }
+@container (min-width: 640px) { .pic .says { width: 44% } .pic.wide .ink, .pic.top .ink, .pic.low .ink, .pic.lens .ink { position: absolute; inset: 0 0 0 auto; width: 50%; margin: 0 } .pic.lens .ink { inset: 26px 28px 26px auto; width: 46% } .pic.wide small, .pic.top small, .pic.low small, .pic.lens small { margin-top: auto; width: 44% } .pic .says p { -webkit-line-clamp: 6 } }
 /* the newest is the lead; the last one fills the row it is in */
 @media (min-width: 1101px) { .posters > :first-child, .posters > :last-child:nth-child(3n + 1) { grid-column: span 2 } .posters > :last-child:nth-child(3n), .posters > :only-child { grid-column: span 3 } }
 @media (max-width: 1100px) and (min-width: 721px) { .posters { grid-template-columns: 1fr 1fr } .posters > :first-child, .posters > :last-child:nth-child(2n) { grid-column: span 2 } }
@@ -60,6 +68,10 @@ kbd { font: 500 14px/1 "Barlow Condensed", sans-serif; border: 1px solid current
 .stage { position: sticky; top: 0; height: 100vh; background: var(--ground); color: var(--fg); padding: 32px clamp(20px, 2.8vw, 44px) 28px; display: grid; grid-template-rows: auto minmax(0, 1fr) 126px }
 .hold { min-height: 0; display: grid; align-items: center }
 .hold canvas { height: 100%; min-height: 0 }
+/* a picture on the left side takes all the room between the name and the caption */
+.pictured .hold { margin: 26px 0 22px; align-items: stretch } .stage .plate { display: block; width: 100%; height: 100%; min-height: 0; border-radius: 12px; overflow: hidden; position: relative; animation: rise .4s cubic-bezier(.2, .8, .2, 1) } .stage .plate img { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover }
+.player { position: relative } .player.youtube { aspect-ratio: 16/9 } .player video, .player iframe { display: block; width: 100%; aspect-ratio: 16/9; border: 0; border-radius: 10px; background: #000 } .player.tiktok :is(video, iframe) { aspect-ratio: 9/16; width: auto; height: min(62vh, 640px); max-width: 100%; margin: 0 auto }
+.moment .player { margin-bottom: 26px } #hits .player { margin: 14px 0 }
 .said { align-self: end; text-wrap: pretty }
 .said p { font: 24px/1.15 var(--serif); margin-bottom: 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
 .said small, .moment p, .acts { font: var(--cond) }
@@ -115,7 +127,7 @@ strong { font-weight: 600 }
 .mark { white-space: nowrap; padding: 0 3px 0 6px; color: var(--accent) }
 .why { flex-basis: 100%; font: 500 16.5px/1.3 "Barlow Condensed", "Arial Narrow", sans-serif; color: var(--soft); margin-top: 8px } .why b { font-weight: 500; color: var(--ink); margin: 0 7px 0 8px } .why .drop { color: var(--accent); width: 11px; height: 15px; vertical-align: -2px }
 .mark b, .mark i { font: 500 15px/1 "Barlow Condensed", sans-serif; margin-left: 3px; letter-spacing: 0 }
-.page { --accent: light-dark(var(--ground), oklch(.78 .11 var(--h))) }
+.page { --accent: light-dark(var(--deep), oklch(.78 .11 var(--h))) }
 .lead .text { font: 29px/1.24 var(--serif); letter-spacing: -.005em; text-wrap: pretty }
 .lead { margin-bottom: 52px }
 .page h2.part { font-size: 44px; line-height: 1; letter-spacing: -.012em; margin: 92px 0 30px }
@@ -123,6 +135,7 @@ strong { font-weight: 600 }
 .fact > b { font: 60px/.8 var(--serif); color: var(--accent) }
 .scene { display: block; width: 100%; margin: 4px 0 52px }
 .scene.flat { margin-top: -10px }
+figure.scene .plate, figure.scene img { display: block; width: 100%; border-radius: 10px } figure.scene img { max-height: 70vh; object-fit: contain; background: var(--wash) }
 .scene q { display: block; font: 27px/1.14 var(--serif); text-wrap: pretty; margin: 16px 0 7px }
 .scene small { font: var(--cond); color: var(--soft) }
 .still { position: relative; display: block; width: 100% } .scene iframe { display: block; width: 100%; aspect-ratio: 16/9; border: 0; border-radius: 10px; background: #000 }
@@ -202,6 +215,7 @@ dialog::backdrop { background: rgb(10 10 14 / .55) }
 #hits a, #hits p { display: block; padding: 10px 14px; border-radius: 8px; font-size: 16px; line-height: 1.4 }
 #hits a:hover, #hits a:focus { background: var(--wash); outline: 0 }
 .answer { padding: 8px 14px 18px } #hits .answer p { padding: 0 } #hits .answer .text { font: 27px/1.18 var(--serif); text-wrap: pretty } .answer code { display: block; margin-top: 10px; font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace; user-select: all }
+.reel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px } .reel small { margin-top: 6px } .reel .still { display: block }
 .from { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px } #hits .from a { padding: 0; font: var(--cond); color: var(--soft); text-decoration: underline; text-underline-offset: 3px }
 .asks { display: flex; justify-content: space-between; width: 100%; font: var(--cond); padding: 10px 14px; border-radius: 8px } .asks:hover { background: var(--wash) }
 #hits .question { font: 24px/1.15 var(--serif) }
@@ -213,13 +227,15 @@ dialog::backdrop { background: rgb(10 10 14 / .55) }
   .stage.playing { position: sticky; top: 0; height: auto; z-index: 1; grid-template-rows: auto auto; padding: 14px 20px 18px }
   .stage.playing > header, .stage.playing .said, .stage.playing .moment p { display: none }
   .playing blockquote { font-size: 21px; margin-bottom: 0 } .playing iframe { margin-bottom: 14px } .playing .acts { margin-top: 10px }
-  .single .stage:not(.playing) { height: 31vh; padding: 16px 20px 10px; grid-template-rows: auto minmax(0, 1fr) auto } .single .logo { width: 62px } .single .page { min-height: 60vh; padding: 18px 22px 0 } .single .spot { padding: 20px 0; align-items: start }
+  .single .stage.pictured:not(.playing) { height: 42vh } .pictured .hold { margin: 14px 0 12px }
+  .single .stage:not(.playing):not(.pictured) { height: 31vh } .single .stage:not(.playing) { padding: 16px 20px 10px; grid-template-rows: auto minmax(0, 1fr) auto } .single .logo { width: 62px } .single .page { min-height: 60vh; padding: 18px 22px 0 } .single .spot { padding: 20px 0; align-items: start }
   .steps { position: sticky; bottom: 0; background: var(--paper); padding: 10px 0 16px } .card h2 { font-size: 36px } .card .para .text { font-size: 18.5px } .card .lead .text { font-size: 30px }
   .stage.desk { height: auto; position: sticky; top: 0; z-index: 1; padding: 16px 20px 12px } .desk canvas { display: none } .desk .logo { width: 62px } .desk > input { font-size: 23px; padding-top: 10px; margin-top: 10px } .finds { max-height: 44vh }
   .lead .text { font-size: 25px } .scene q { font-size: 23px } .card .still img { height: 25vh }
   .ed figure.side { float: none; width: 100%; margin: 28px 0 }
   kbd { display: none }
 }
+::view-transition { pointer-events: none } /* a click during the movement still counts */
 ::view-transition-group(cover) { animation-duration: .46s; animation-timing-function: cubic-bezier(.3, .9, .25, 1) }
 ::view-transition-old(cover), ::view-transition-new(cover) { height: 100%; width: 100%; object-fit: cover; object-position: top }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s }

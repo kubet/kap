@@ -1,8 +1,12 @@
 import { lookup } from "node:dns/promises";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import { hasBrowser, render } from "../browser.ts";
 import { NoTranscript } from "../youtube.ts";
+import { note, type Found, type Link, type Picture } from "./found.ts";
 import { get, htmlToText, item } from "./http.ts";
 import type { WebSource } from "./types.ts";
 
@@ -19,7 +23,7 @@ export const web: WebSource = {
   async search(q, ctx) {
     const hits = await ctx.web(`Find the 12 most useful pages about: ${q}\nPrefer primary sources, studies, official pages and people with first-hand knowledge. Avoid content farms, listicles and shops.`);
     const seen = new Set<string>();
-    return hits.filter((h) => /^https?:/.test(h.url) && !/\.pdf($|[?#])/i.test(h.url) && hostOf(h.url) && !ELSEWHERE.test(hostOf(h.url))).map((h) => ({ ...h, url: clean(h.url) })).filter((h) => !seen.has(h.url) && seen.add(h.url))
+    return hits.filter((h) => /^https?:/.test(h.url) && hostOf(h.url) && !ELSEWHERE.test(hostOf(h.url))).map((h) => ({ ...h, url: clean(h.url) })).filter((h) => !seen.has(h.url) && seen.add(h.url))
       .map((h) => item({ id: `web:${h.url}`, title: h.title, channel: PUBMED.test(h.url) ? `PubMed: ${h.title.slice(0, 40)}` : hostOf(h.url), snippet: h.about }));
   },
   async read(ref) {
@@ -38,6 +42,55 @@ export function readable(html: string): string {
   const all = [...new Set(lines(body.replace(/<(aside|form|button|noscript|iframe)\b[\s\S]*?<\/\1>/gi, " "), 25))].join("\n");
   return all.length > 2 * main.length ? all : main;
 }
+/** The text of a PDF: reports, court files, manuals and papers are often nothing else. */
+/** Bun on Linux needs hundreds of MB to load the PDF library as it is shipped, and next to nothing once it is bundled. So it is bundled on first use. */
+let reader: Promise<typeof import("unpdf")> | undefined;
+async function pdfReader(): Promise<typeof import("unpdf")> {
+  const dir = mkdtempSync(join(tmpdir(), "kap-pdf-"));
+  try {
+    const built = await Bun.build({ entrypoints: [Bun.fileURLToPath(import.meta.resolve("unpdf"))], target: "bun", outdir: dir, naming: "pdf.mjs" });
+    return await import(built.outputs[0]!.path);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+async function pdf(r: Response): Promise<string> {
+  const parts: Uint8Array[] = []; let size = 0;
+  for await (const part of r.body as unknown as AsyncIterable<Uint8Array>) { parts.push(part); size += part.length; if (size > 25e6) throw new Error("the PDF is too large"); }
+  const { extractText, getDocumentProxy } = await (reader ??= pdfReader()), { text } = await extractText(await getDocumentProxy(new Uint8Array(Buffer.concat(parts))), { mergePages: false });
+  return text.map((p) => p.replace(/-\n(?=\p{Ll})/gu, "").replace(/\s+/g, " ").trim()).join("\n");
+}
+
+/** An address as kap stores it: sites with a source of their own get its id, places without text get "". */
+export function idOf(url: string): string {
+  let u: URL; try { u = new URL(clean(url)); } catch { return ""; }
+  const h = u.hostname.replace(/^www\./, ""), p = decodeURIComponent(u.pathname);
+  if (!/^https?:$/.test(u.protocol)) return "";
+  const own = h === "en.wikipedia.org" ? p.match(/^\/wiki\/([^:]+)$/)?.[1]?.replace(/_/g, " ").replace(/^/, "wiki:") : h === "arxiv.org" ? p.match(/^\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/)?.[1]?.replace(/^/, "arxiv:") : h === "github.com" ? p.match(/^\/([\w.-]+\/[\w.-]+)\/?$/)?.[1]?.replace(/^/, "gh:") : h === "news.ycombinator.com" && u.searchParams.get("id") ? `hn:${u.searchParams.get("id")}` : "";
+  return own || (ELSEWHERE.test(h) || h === "doi.org" && !p.startsWith("/10.") || /\.(png|jpe?g|gif|webp|svg|mp4|zip|mp3)$/i.test(p) || p.length < 2 ? "" : h === "doi.org" ? `doi:${p.slice(1)}` : `web:${u.href}`);
+}
+
+/** Pictures with their captions, and the links an author put into the text itself. Menus and adverts are left out. */
+export function around(html: string, base: string): Pick<Found, "pictures" | "links"> {
+  const abs = (u: string | null | undefined) => { try { const x = new URL(u ?? "", base); return /^https?:$/.test(x.protocol) && u ? x.href.replace(/^http:/, "https:") : ""; } catch { return ""; } };
+  const squeeze = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim(), { document } = parseHTML(html) as any, pictures = new Map<string, Picture>(), links = new Map<string, Link>();
+  const picture = (url: string, caption: string) => { if (url && !/\.(svg|gif)($|\?)|logo|icon|avatar|portrait|headshot|author|sprite|badge|pixel|gravatar/i.test(url) && !pictures.has(url)) pictures.set(url, { url, caption: caption.slice(0, 240) }); };
+  const title = squeeze(document.querySelector("title")?.textContent), cover = abs(document.querySelector('meta[property="og:image"], meta[name="twitter:image"]')?.getAttribute("content"));
+  let main = ""; try { main = new Readability((parseHTML(html) as any).document).parse()?.content ?? ""; } catch { /* no article in it */ }
+  const doc = (parseHTML(`<html><body>${main}</body></html>`) as any).document;
+  for (const img of doc.querySelectorAll("img")) {
+    const set = (img.getAttribute("srcset") ?? img.getAttribute("data-srcset") ?? "").split(/,\s+/).map((s: string) => s.trim().split(/\s+/)).filter((s: string[]) => s[0]).sort((a: string[], b: string[]) => parseFloat(b[1] ?? "0") - parseFloat(a[1] ?? "0"))[0]?.[0];
+    if (Number(img.getAttribute("width") ?? 999) < 200) continue;
+    picture(abs(set ?? img.getAttribute("data-src") ?? img.getAttribute("src")), squeeze(img.closest("figure")?.querySelector("figcaption")?.textContent) || squeeze(img.getAttribute("alt")));
+  }
+  if (cover) picture(cover, title);
+  const self = idOf(base);
+  for (const a of doc.querySelectorAll("a[href]")) {
+    const text = squeeze(a.textContent), id = idOf(abs(a.getAttribute("href")));
+    if (!id || id === self || links.has(id) || text.length < 4 || /^(here|read more|share|subscribe|sign up|log ?in|privacy|terms|cookie)/i.test(text)) continue;
+    links.set(id, { id, title: text.slice(0, 140), about: squeeze(a.closest("p, li")?.textContent).slice(0, 300) });
+  }
+  return { pictures: [...pictures.values()].slice(0, 12), links: [...links.values()].slice(0, 60) };
+}
+
 /** When a page says it was published, in ms. */
 export function published(html: string): number | null {
   const at = html.match(/<meta\b[^>]*(?:article:published_time|datePublished|date|dc\.date|citation_publication_date)["'][^>]*content=["']([^"']+)/i)?.[1] ?? html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*(?:article:published_time|datePublished)["']/i)?.[1]
@@ -45,15 +98,17 @@ export function published(html: string): number | null {
   const ms = at ? Date.parse(at) : NaN;
   return ms > Date.UTC(1990, 0) && ms < Date.now() + 86_400_000 ? ms : null;
 }
-/** Filled while reading, collected by whoever asked for the text. */
-export const dates = new Map<string, number>();
 export async function article(ref: string): Promise<string> {
   let text = "", why: unknown;
-  const read = (html: string) => { const d = published(html); if (d !== null) dates.set(ref, d); return readable(html); };
-  try { text = read((await page(ref)).text); } catch (e) { why = e; }
+  const read = (html: string, at: string) => {
+    if (!html.trimStart().startsWith("<") && !/<html|<body/i.test(html.slice(0, 2000))) return html; // a PDF, already text
+    note(ref, { published: published(html) ?? undefined, ...around(html, at) });
+    return readable(html);
+  };
+  try { const p = await page(ref); text = read(p.text, p.url); } catch (e) { why = e; }
   // Many pages are empty until a browser has run them. The address was checked above and is checked again where the browser ended up.
   if (text.length < 400 && hasBrowser() && !/not a public|not a text page/.test((why as Error)?.message ?? "")) {
-    try { await publicUrl(ref); const p = await render(ref); await publicUrl(p.url); text = read(p.text); why = undefined; } catch (e) { why ??= e; }
+    try { await publicUrl(ref); const p = await render(ref); await publicUrl(p.url); text = read(p.text, p.url); why = undefined; } catch (e) { why ??= e; }
   }
   if (why) throw why;
   if (text.length < 400) throw new NoTranscript("no readable text, or a wall for programs");
@@ -72,10 +127,11 @@ export async function publicUrl(u: string): Promise<URL> {
 export async function page(ref: string, xml = false): Promise<{ url: string; text: string }> {
   let url = await publicUrl(ref);
   for (let hop = 0; hop < 5; hop++) {
-    const r = await fetch(url, { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; kap/0.2; research tool)", accept: xml ? "application/rss+xml, application/atom+xml, text/html" : "text/html" }, signal: AbortSignal.timeout(15_000) });
+    const r = await fetch(url, { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; kap/0.2; research tool)", accept: xml ? "application/rss+xml, application/atom+xml, text/html" : "text/html, application/pdf" }, signal: AbortSignal.timeout(15_000) });
     const to = r.headers.get("location");
     if (r.status >= 300 && r.status < 400 && to) { url = await publicUrl(new URL(to, url).href); continue; }
     if (!r.ok) throw new Error(`${url.hostname} failed (${r.status})`);
+    if (!xml && /application\/pdf/.test(r.headers.get("content-type") ?? "")) return { url: url.href, text: await pdf(r) };
     if (!(xml ? /html|text\/plain|xml/ : /html|text\/plain/).test(r.headers.get("content-type") ?? "")) throw new Error("not a text page");
     let out = ""; const dec = new TextDecoder();
     for await (const part of r.body as unknown as AsyncIterable<Uint8Array>) { out += dec.decode(part, { stream: true }); if (out.length > 4e6) break; }

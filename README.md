@@ -21,14 +21,17 @@ Claims with sources, and the disagreements between them. From a real run:
 
 ## Read it one fact at a time
 
-<img src="assets/reader.png" alt="One fact on the right, and on the left a drop made of text that fills as you read" width="100%">
+<img src="assets/reader.jpg" alt="A wall of posters, one per topic, each with its own colors and a painting or photo that fits" width="100%">
+
+<sub>Pictures: [William George James](https://commons.wikimedia.org/wiki/File:Mixing_Sourdough_starter_into_the_flour.jpg) and [Petar Milošević](https://commons.wikimedia.org/wiki/File:Human_running_gait_-_terminal_swing_to_heel_strike_%28runner_with_Asics_Metaspeed_Edge_Paris_-_2024_Ljubljana_Marathon%29.jpg), CC BY-SA 4.0; Luis Meléndez, Cleveland Museum of Art, public domain.</sub>
 
 `kap open` starts a small reader on your machine.
 
 - **One fact per screen.** Space for the next. Each one fills the drop, and a full drop means you are done.
-- **The proof is one click away.** The video plays at the second it was said. The fuller the drop, the more you can rely on the sentence.
+- **The proof is one click away.** The exact seconds of video play, or the page opens at the quote. The fuller the small drop, the more you can rely on the sentence.
+- **Pictures that show something.** Video frames and figures from pages, kept only when a model has looked and they show what the text says.
 - **Not every source counts the same.** Each claim is weighed by who says it, whether they sell it, how old it is for a topic that moves this fast, and how many independent voices agree. A company, its founders and its press release are one voice.
-- **Ask.** Press `/`, type a question, hit enter: a short answer from what kap has read, or a plain "not read yet".
+- **Ask.** Press `/`, type a question, hit enter: a short answer from what kap has read with the moments that prove it, ready to play, or a plain "not read yet".
 - **Write.** Your own pages, with videos, pictures and claims pulled in with their source. Saved as Markdown in `wiki/notes`.
 
 ## How it digs
@@ -52,7 +55,7 @@ Claude plans the tasks and steers each round; the cheaper models do the reading.
 
 ## Sources
 
-Video, papers, encyclopedias, forums, code and old books, read by kap itself. Paid web search only fills gaps, at most once per round (`KAP_WEB_SEARCH=0` turns it off). The model uses only what fits the topic. [The full list and the libraries behind it](docs/sources.md). Each source is [one small file](src/sources), and [adding yours](CONTRIBUTING.md) takes three functions.
+Video, papers, PDFs, encyclopedias, forums, code and old books, read by kap itself. It also follows the links inside what it reads. Paid web search only fills gaps, at most once per round (`KAP_WEB_SEARCH=0` turns it off). The model uses only what fits the topic. [The full list and the libraries behind it](docs/sources.md). Each source is [one small file](src/sources), and [adding yours](CONTRIBUTING.md) takes three functions.
 
 ## Run it on Platinum
 
@@ -66,7 +69,7 @@ There is nothing else to set up. Run `bun kap cloud` again to open the reader or
 
 - **Idle costs almost nothing.** The box sleeps after 10 quiet minutes and then bills only its disk, about $0.11 a month. Opening the link wakes it.
 - **Your keys stay out of the box.** Platinum adds them to requests on the way out.
-- **Blocked pages still open.** Sources see a residential address (`KAP_COUNTRY=de` picks another country when the box is made), and a cloud browser opens for pages that are empty without one. Both are billed by use.
+- **Blocked pages still open.** Sources see a residential address (`KAP_COUNTRY=de` picks another country when the box is made), and a cloud browser opens TikTok and pages that are empty without one. Both are billed by use.
 - **The link is private.** Anyone who has it can read, write pages and ask questions. `pt sandbox unexpose kap 8080` ends it.
 
 The image `ghcr.io/kubet/kap` is rebuilt on every push to `main` and runs on any host.
@@ -80,6 +83,7 @@ The image `ghcr.io/kubet/kap` is rebuilt on every push to `main` and runs on any
 - kap reports what people said, not what is true. The weight of a claim is a good sign, not proof: a cheap model judges what kind of source each one is.
 - Some sources have no official API and can change or block an IP. [Details](docs/sources.md).
 - The budget is checked between steps, so a run can go a few cents over.
+- With `yt-dlp` and `ffmpeg` installed, the reader saves the few seconds you may play as small files in `data/files/clips`, for your own use; the terms of the video sites may not allow it. `KAP_CLIPS=0` turns it off and plays from the site.
 - `bun kap cost` shows what the money went to, by job and model.
 - `bun kap --help` lists every command, `.env.example` every setting.
 

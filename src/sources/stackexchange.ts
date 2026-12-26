@@ -5,7 +5,7 @@ const OWN_DOMAIN = new Set(["stackoverflow", "superuser", "serverfault", "askubu
 
 export const stackexchange: WebSource = {
   name: "stackexchange", prefix: "se", label: "Stack Exchange", unit: "views", quotable: true,
-  guide: "practical questions and answers. Value: \"site: keywords\", with a real site such as stackoverflow, writing, worldbuilding, gaming, cooking, diy, history, scifi, literature.",
+  guide: "practical questions and answers. Value: \"site: keywords\", with a real site such as stackoverflow, writing, worldbuilding, gaming, cooking, diy, fitness, health, parenting, money, travel, gardening, pets, photo, music, history, scifi, literature.",
   url: (ref) => { const [site = "", q] = ref.split(":"); return `https://${OWN_DOMAIN.has(site) ? site : `${site}.stackexchange`}.com/q/${q}`; },
   async search(value) {
     const m = value.replace(/^site:\s*/i, "").match(/^([a-z]+)(?:\.stackexchange)?(?:\.com)?(?::\s*|(?<=\.com)\s+)(.+)$/i), site = m?.[1]?.toLowerCase() ?? "stackoverflow";

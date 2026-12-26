@@ -14,7 +14,7 @@ export function importFrom(db: Database, file: string): { id: number; title: str
       if (had === undefined && db.query("SELECT 1 FROM run WHERE seed = ? AND created = ?").get(run.seed, run.created)) continue; // this is where it came from
       if (had !== undefined) {
         const mine = "(SELECT id FROM claim WHERE run_id = ?1)";
-        for (const sql of [`DELETE FROM conflict WHERE a IN ${mine} OR b IN ${mine}`, `DELETE FROM evidence WHERE claim_id IN ${mine}`, ...["claim", "video", "probe", "question", "page", "looked", "spend", "trust", "pace"].map((t) => `DELETE FROM ${t} WHERE run_id = ?1`), "DELETE FROM run WHERE id = ?1"]) db.query(sql).run(had);
+        for (const sql of [`DELETE FROM conflict WHERE a IN ${mine} OR b IN ${mine}`, `DELETE FROM evidence WHERE claim_id IN ${mine}`, ...["claim", "video", "probe", "question", "page", "looked", "spend", "trust", "pace", "cover"].map((t) => `DELETE FROM ${t} WHERE run_id = ?1`), "DELETE FROM run WHERE id = ?1"]) db.query(sql).run(had);
       }
       const id = put("run", had === undefined ? run : { id: had, ...run }), q = new Map<number, number>(), p = new Map<number, number>(), c = new Map<number, number>();
       for (const { id: was, ...r } of all("SELECT * FROM question WHERE run_id = ? ORDER BY id", old)) q.set(was, put("question", { ...r, run_id: id }));
@@ -22,6 +22,7 @@ export function importFrom(db: Database, file: string): { id: number; title: str
       for (const r of all("SELECT * FROM video WHERE run_id = ?", old)) {
         put("video", { ...r, run_id: id, probe_id: p.get(r.probe_id) ?? null });
         for (const t of all("SELECT * FROM transcript WHERE video_id = ?", r.id)) put("transcript", t, "INSERT OR IGNORE");
+        for (const t of all("SELECT * FROM picture WHERE source = ?", r.id)) put("picture", t, "INSERT OR IGNORE");
         for (const t of all("SELECT * FROM passage WHERE video_id = ?", r.id)) put("passage", t, "INSERT OR IGNORE");
       }
       for (const { id: was, ...r } of all("SELECT * FROM claim WHERE run_id = ? ORDER BY id", old)) c.set(was, put("claim", { ...r, run_id: id, question_id: q.get(r.question_id) ?? null }));
@@ -31,7 +32,7 @@ export function importFrom(db: Database, file: string): { id: number; title: str
       for (const r of all("SELECT * FROM page WHERE run_id = ?", old)) put("page", { ...r, run_id: id, key: key(r.key), body: r.body.replace(/(\[|^!)c(\d+)/gm, (_: string, a: string, n: string) => `${a}c${c.get(Number(n)) ?? n}`) });
       for (const r of all("SELECT * FROM looked WHERE run_id = ?", old)) put("looked", { ...r, run_id: id, key: key(r.key) });
       for (const r of all("SELECT * FROM spend WHERE run_id = ?", old)) put("spend", { ...r, run_id: id });
-      for (const t of ["trust", "pace"]) for (const r of all(`SELECT * FROM ${t} WHERE run_id = ?`, old)) put(t, { ...r, run_id: id });
+      for (const t of ["trust", "pace", "cover"]) for (const r of all(`SELECT * FROM ${t} WHERE run_id = ?`, old)) put(t, { ...r, run_id: id });
       put("imported", { seed: run.seed, created: run.created, run_id: id }, "INSERT OR REPLACE");
       out.push({ id, title: run.title || run.seed });
     }

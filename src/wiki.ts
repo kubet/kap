@@ -3,8 +3,8 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimsOf, conflicts, questions, type Claim, type Run } from "./db.ts";
 import { arr, nullable, obj, str, type LLM } from "./llm.ts";
-import { illustrate } from "./look.ts";
-import { isYouTube, link, sourceName } from "./sources/index.ts";
+import { illustrate, shot } from "./look.ts";
+import { isVideo, isYouTube, link, sourceName } from "./sources/index.ts";
 import { clock, enforceCitations, reach, slug } from "./text.ts";
 import { appraise, month } from "./weight.ts";
 
@@ -59,9 +59,9 @@ export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolea
   const proof = new Map<number, { video_id: string; t: number; channel: string; quote: string }[]>();
   for (const e of db.query<{ claim_id: number; video_id: string; t: number; channel: string; quote: string }, [number]>("SELECT e.* FROM evidence e JOIN claim c ON c.id = e.claim_id WHERE c.run_id = ? ORDER BY e.rowid").all(run.id)) proof.set(e.claim_id, [...(proof.get(e.claim_id) ?? []), e]);
   const cite = (md: string) => md.replace(/(?:\s*\[c\d+\])+/g, (group) => citations([...group.matchAll(/\d+/g)].map((m) => proof.get(Number(m[0])) ?? []))
-    .map((e) => ` [${e.channel.replace(/[[\]]/g, "") || "video"}${isYouTube(e.video_id) ? ` ${clock(e.t)}` : ""}](${link(e.video_id, e.t, e.quote)})`).join(""));
+    .map((e) => ` [${e.channel.replace(/[[\]]/g, "") || "video"}${isVideo(e.video_id) ? ` ${clock(e.t)}` : ""}](${link(e.video_id, e.t, e.quote)})`).join(""));
 
-  const page = (md: string) => cite(md.replace(/^!c(\d+)(?:@(\d))?$/gm, (_, id, n) => { const e = proof.get(Number(id))?.[0]; return e ? `${n ? `![](https://i.ytimg.com/vi/${e.video_id}/hq${n}.jpg)\n\n` : ""}> "${e.quote}"[c${id}]` : ""; }));
+  const page = (md: string) => cite(md.replace(/^!c(\d+)(?:@(\d+))?$/gm, (_, id, n) => { const e = proof.get(Number(id))?.[0]; const pic = e && n ? shot(db, e.video_id, Number(n)) : ""; return e ? `${pic ? `![](${pic})\n\n` : ""}> "${e.quote}"[c${id}]` : ""; }));
 
   const dir = join(WIKI, ...(run.project ? [slug(run.project)] : []), `${run.id}-${slug(run.title || run.seed)}`);
   mkdirSync(dir, { recursive: true });

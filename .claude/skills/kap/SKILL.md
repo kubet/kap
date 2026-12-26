@@ -40,10 +40,11 @@ You are the researcher. kap finds videos, reads transcripts, extracts quoted cla
 
 ## Other sources
 
-YouTube is the main source. Add others only where they clearly fit; often none do. A mystery story has no use for GitHub.
+YouTube is the main source. Add every other source that clearly fits, and none that does not: a health topic wants studies, a mystery story has no use for GitHub. Links inside good sources are followed by kap itself.
 
 - `web`: articles, studies, official pages. A plain question or 3-8 words. About $0.025 per search: only for what the free sources left open.
 - `x`: recent posts of one known person. Value: the handle, like @karpathy. No topic search.
+- `tiktok`: short hands-on videos: tricks, demonstrations, food, fitness, places. Value: a hashtag of one or two words. Only when `PT_TOKEN` is set.
 - `bluesky`: posts, 1-3 keywords.
 - `feed`: newest posts of a blog or news site. Value: its address.
 - `wikidata`: bare facts about one thing. Value: its name.

@@ -19,7 +19,7 @@ afterAll(() => { s.stop(true); rmSync(tmp, { recursive: true }); });
 
 test("a task comes with its claims and where each was said", async () => {
   const t: any = await (await fetch(`${at}/api/task/1`)).json();
-  expect(t.claims[0].proof[0]).toMatchObject({ by: "Baker", at: "1:15", url: "https://youtu.be/abcdefghijk?t=75", play: { id: "abcdefghijk", t: 75 } });
+  expect(t.claims[0].proof[0]).toMatchObject({ by: "Baker", at: "1:15", url: "https://youtu.be/abcdefghijk?t=75", play: { id: "abcdefghijk", t: 75, at: "youtube" } });
   expect((await fetch(`${at}/api/task/9`)).status).toBe(404);
 });
 test("nothing changed looks like nothing changed, or an open page would redraw under a playing video", async () => {
@@ -80,4 +80,19 @@ test("a picture remembers that it stands beside the text", () => {
   const md = '![Rye, A. Baker (CC BY 2.0)](https://a.example/rye.jpg "side")';
   expect(parse(md)).toEqual([{ type: "embed", alt: "Rye, A. Baker (CC BY 2.0)", src: "https://a.example/rye.jpg", side: true }]);
   expect(write(parse(md))).toBe(md);
+});
+
+test("a whole question finds what its words are about", () => {
+  expect(search(db, "how is cold dough").map((h) => h.kind)).toContain("claim");
+});
+test("only moments kap has read can be saved, and only saved files are served", async () => {
+  const ask = (b: unknown) => fetch(`${at}/api/clip`, { method: "POST", headers: { "x-kap": "1" }, body: JSON.stringify(b) });
+  expect((await ask({ id: "zzzzzzzzzzz", from: 1, to: 9 })).status).toBe(400);
+  expect((await ask({ id: "abcdefghijk", from: "1; rm", to: 9 })).status).toBe(400);
+  expect((await fetch(`${at}/api/clip`, { method: "POST", body: "{}" })).status).toBe(403);
+  await Bun.write(join(store.files, "clips", "abcdefghijk-73-91.mp4"), "0123456789");
+  const url = `${at}/clips/abcdefghijk-73-91.mp4`, part = await fetch(url, { headers: { range: "bytes=2-4" } });
+  expect([part.status, await part.text(), part.headers.get("content-range")]).toEqual([206, "234", "bytes 2-4/10"]);
+  expect((await fetch(url, { headers: { range: "bytes=99-" } })).status).toBe(416);
+  expect((await fetch(`${at}/clips/..%2f..%2fx.mp4`)).status).toBe(404);
 });

@@ -3,6 +3,7 @@
 | Source | How kap reads it |
 |---|---|
 | YouTube (main source) | Search, recommendations and captions through [YouTube.js](https://github.com/LuanRT/YouTube.js), with [yt-dlp](https://github.com/yt-dlp/yt-dlp) as the caption fallback. Uploaded captions first, automatic ones second. |
+| TikTok | Only with a Platinum key (`PT_TOKEN`): a cloud browser opens the public page of a hashtag, without an account, and kap reads the captions, views and likes. |
 | Web | Used sparingly: at most one search per round, only for a question the free sources left open; `KAP_WEB_SEARCH=0` turns it off. OpenAI web search finds the pages (about $0.02 to $0.03 each time, counted in your budget); kap reads them itself with [Readability](https://github.com/mozilla/readability), the reader mode of Firefox. With a [Platinum](https://platinum.dev) key (`PT_TOKEN`, scope `browsers:*`), pages that are empty without a browser are opened in one; kap solves no captchas and accepts a refusal. Only addresses the search returned are used, and never private ones. |
 | X | [FxTwitter](https://github.com/FxEmbed/FxEmbed): the posts and threads of one known person, without an account. X has no free search. |
 | Bluesky | Public API: post search and whole threads |
@@ -10,12 +11,16 @@
 | Hacker News | Algolia search API |
 | Wikipedia | MediaWiki API |
 | Wikidata | Entity search and SPARQL, as plain sentences |
-| arXiv | arXiv API |
+| arXiv | arXiv API, with the figures of the paper |
 | Europe PMC | REST API: medical and life science studies, full text when open |
 | Crossref | REST API: abstracts of journal articles, with citation counts |
 | GitHub | REST API: repositories and their READMEs |
 | Stack Exchange | Stack Exchange API |
-| Project Gutenberg | [Gutendex](https://gutendex.com), a free service that is sometimes down. kap carries on without it. |
+| Project Gutenberg | [Gutendex](https://gutendex.com), a free service that is sometimes down; kap then uses the catalog of gutenberg.org. |
+
+PDFs are read with [unpdf](https://github.com/unjs/unpdf). When a source gave something useful, the links in its text become candidates for the next choice.
+
+Covers are works of the [Cleveland Museum of Art](https://www.clevelandart.org/open-access) (public domain), pictures of Wikimedia Commons, or frames and figures of what was read. They are shown from where they live, with their credit.
 
 The model picks sources per topic, so a mystery story never searches GitHub. `KAP_SOURCES` limits which ones it may use. No source needs a key of its own.
 

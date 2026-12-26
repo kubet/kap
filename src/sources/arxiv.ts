@@ -1,3 +1,5 @@
+import { note } from "./found.ts";
+import { around } from "./web.ts";
 import { daysSince, enc, get, htmlToText, item } from "./http.ts";
 import type { WebSource } from "./types.ts";
 
@@ -15,6 +17,7 @@ export const arxiv: WebSource = {
   },
   async read(ref) {
     const page = await get(`https://arxiv.org/html/${ref}`).then((r) => r.text(), () => ""), body = page.match(/<article[\s\S]*<\/article>/)?.[0];
+    if (body) note(ref, { pictures: around(`<html><body>${body}</body></html>`, new URL(page.match(/<base href="([^"]+)"/)?.[1] ?? "/html/", "https://arxiv.org").href).pictures });
     if (body) return htmlToText(body.split(/<section[^>]*class="[^"]*ltx_bibliography/)[0]!);
     return htmlToText((await (await get(`https://export.arxiv.org/api/query?id_list=${ref}`, {}, 3000)).text()).match(/<summary>([\s\S]*?)<\/summary>/)?.[1] ?? ""); // older papers have no HTML version
   },

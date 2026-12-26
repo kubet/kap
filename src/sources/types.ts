@@ -1,3 +1,4 @@
+import type { Segment } from "../text.ts";
 import type { Video } from "../youtube.ts";
 
 export type Hit = { url: string; title: string; about: string };
@@ -16,11 +17,15 @@ export type WebSource = {
   /** Tells the model when this source fits and what a query looks like. */
   guide: string;
   search(query: string, ctx: Context): Promise<Video[]>;
-  /** Full plain text, one paragraph per line. */
-  read(ref: string): Promise<string>;
+  /** Full plain text, one paragraph per line, or timed lines if it is spoken. */
+  read(ref: string): Promise<string | Segment[]>;
   url(ref: string): string;
   /** True if every search costs extra. Such a source is only for what the free ones leave open, one search per round. */
   paid?: boolean;
   /** True if url() shows the text itself, so a link can jump to the quoted words. */
   quotable?: boolean;
+  /** True if it can be played, so quotes carry a time. */
+  video?: boolean;
+  /** False if something this source cannot do without is missing. */
+  needs?: () => boolean;
 };

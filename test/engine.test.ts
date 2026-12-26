@@ -81,6 +81,13 @@ test("a block pauses the run, and resuming finishes the same work", async () => 
   expect(db.query("SELECT COUNT(*) n FROM video WHERE status = 'read'").get()).toEqual({ n: 3 });
 });
 
+test("when YouTube blocks, the other sources are still read", async () => {
+  const { db, engine } = start(source({ search: async () => [vid("a"), { ...vid("b"), id: "wiki:b" }], transcript: async (id) => { if (id === "a") throw new Blocked("403"); return { lang: "en", auto: false, segments: [{ t: 0, text: LINES.b! }] }; }, stats: async () => { throw new Blocked("403"); } }));
+  await engine.dig(1, lim);
+  expect(db.query("SELECT id, status FROM video ORDER BY id").all()).toEqual([{ id: "a", status: "queued" }, { id: "wiki:b", status: "read" }]);
+  expect(claimsOf(db, 1)).toHaveLength(1);
+});
+
 test("extra detail backs the known claim and is kept as its own claim", async () => {
   const { db, engine } = start(source({ search: async () => ["a", "b"].map(vid) }), "detail");
   await engine.dig(1, lim);
@@ -195,7 +202,8 @@ test("a picture is kept only where it fits, once per section, and is looked for 
   await engine.dig(1, lim);
   db.exec("DELETE FROM looked; UPDATE page SET body = 'A [c1].\n\n## One\n\nX [c1].\n\n!c1\n\n## Two\n\nY [c1].\n\n_Not covered: Z._' WHERE key = 'index'; DELETE FROM page WHERE key != 'index'");
   llm.json = async (t: string, s: string, i: any) => (s.startsWith("You choose pictures") ? (looks++, { picks: [{ picture: 1, shows: "", score: 9 }, { picture: 2, shows: "", score: 8 }, { picture: 4, shows: "", score: 3 }, { picture: 99, shows: "", score: 9 }] }) : json(t, s, i));
-  await illustrate(db, llm, engine.run(1)); await illustrate(db, llm, engine.run(1));
+  const seen = async () => "data:image/png;base64,AA"; db.exec("INSERT OR REPLACE INTO cover VALUES (1, '', '', '', '', 0, 0, 0)");
+  await illustrate(db, llm, engine.run(1), seen); await illustrate(db, llm, engine.run(1), seen);
   expect(looks).toBe(1);
   expect(db.query<{ body: string }, []>("SELECT body FROM page").get()!.body).toBe("A [c1].\n\n## One\n\nX [c1].\n\n!c1@2\n\n## Two\n\nY [c1].\n\n_Not covered: Z._");
 });
