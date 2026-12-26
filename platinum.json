@@ -1,0 +1,14 @@
+{
+  "name": "kap",
+  "description": "One seed in, a small wiki out where every sentence links to its source.",
+  "image": "ghcr.io/kubet/kap:0.10.1",
+  "port": 8080,
+  "sleep_after_minutes": 10,
+  "secrets": [
+    {"env": "OPENAI_API_KEY", "hosts": ["api.openai.com"], "description": "Your OpenAI API key. kap searches and writes with it."}
+  ],
+  "residential_proxy": {
+    "country": "gb",
+    "bypass": ["api.openai.com", "*.platinum.dev", "*.wikipedia.org", "www.wikidata.org", "hn.algolia.com", "export.arxiv.org", "arxiv.org", "api.crossref.org", "api.stackexchange.com", "gutendex.com", "www.gutenberg.org", "eutils.ncbi.nlm.nih.gov", "www.ebi.ac.uk", "api.fxtwitter.com", "api.bsky.app", "public.api.bsky.app", "api.openverse.org", "www.sec.gov", "www.linkedin.com"]
+  }
+}

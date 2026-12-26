@@ -1,5 +1,7 @@
 # kap
 
+[![Deploy to Platinum](https://platinum.dev/button.svg)](https://platinum.dev/deploy?repo=kubet/kap)
+
 **Knowledge Acquisition Pipeline.** Give it a topic and a budget. It searches videos, papers, forums and code, reads what is worth the time, and writes a small wiki where every claim links to where it was said.
 
 ```sh
