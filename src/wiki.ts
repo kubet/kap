@@ -15,17 +15,20 @@ points: 3-6 things worth knowing, most useful first. Each is shown alone on a ca
 missing: one short sentence naming what the claims leave unanswered for this reader, or an empty string.
 Every sentence in answer and text must end with the ids of the claims that prove it, like [c12] or [c12][c40]; uncited sentences are deleted automatically. State only what the claims say; never add causes, certainty or advice they do not contain. Merge overlapping claims. Each claim shows its weight, strong, fair or thin, from who says it, whether they sell it, its date and independent backing. Build the answer and the first points on strong claims. Use a thin claim only if it matters, and then say whose word it is. When claims disagree about something that changes, the newer one is the current state: say what changed and since when. Give the month and year for prices, versions, sizes and anything else that changes. What a maker says about its own product is a promise; what someone found when trying it is a result: give results first. Never write the words strong, fair, thin or weight, and never mention claims, evidence supplied or this research: say what is known, then in "missing" what is not. The page shows the source beside each sentence, so do not write "one source says"; when something is an opinion, a personal test or disputed, name who says it. Use everyday words and short sentences. No filler, no hedging phrases. In each answer and text put **double stars** around the one phrase of 2-6 words that matters most; no other Markdown.`;
 
+/** With this line the small model writes pages that a blind judge prefers to those of the bigger one, and overstates less. */
+const CHECK = `Before you finish, compare every sentence with the claims it cites and cut whatever they do not say: a cause, a comparison, a "best", a wider scope, a firmer tone.`;
+
 /** Rewrites only pages whose claims changed. Pages are rewritten, never appended to, so they stay short. */
 export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolean): Promise<string> {
   await appraise(db, llm, run.id).catch((e: Error) => console.error(`  sources not weighed: ${e.message}`));
   const claims = claimsOf(db, run.id), qs = questions(db, run.id), ks = conflicts(db, run.id);
   const who = new Map(db.query<{ id: number; by: string }, [number]>("SELECT c.id, (SELECT channel FROM evidence WHERE claim_id = c.id ORDER BY rowid LIMIT 1) by FROM claim c WHERE c.run_id = ?").all(run.id).map((r) => [r.id, r.by]));
   const list = (cs: Claim[]) => cs.map((c) => `[c${c.id}] (${who.get(c.id)}${c.support > 1 ? ` and ${c.support - 1} independent` : ""}, ${c.level}${c.newest ? `, ${month(c.newest)}` : ""}, ${c.kind}) ${c.text}`).join("\n");
-  const write = async (key: string, facts: string, prompt: string, allowed: Claim[]) => {
+  const write = async (key: string, facts: string, prompt: string, allowed: Claim[], main = false) => {
     const hash = Bun.hash(prompt + STYLE + facts).toString(36);
     const old = db.query<{ hash: string; body: string }, [number, string]>("SELECT hash, body FROM page WHERE run_id = ? AND key = ?").get(run.id, key);
     if (old?.hash === hash) return old.body;
-    const r = await llm.json<Draft>("write:write pages", `${prompt}\n${STYLE}`, facts, obj({ answer: str, points: arr(obj({ title: str, text: str, show: nullable("integer") })), missing: str }));
+    const r = await llm.json<Draft>(main ? "write:write the opening page" : "fast:write pages", `${prompt}\n${STYLE}\n${CHECK}`, facts, obj({ answer: str, points: arr(obj({ title: str, text: str, show: nullable("integer") })), missing: str }), main ? "low" : "medium");
     const body = compose(r, new Set(allowed.map((c) => c.id)));
     db.query("INSERT OR REPLACE INTO page VALUES (?, ?, ?, ?)").run(run.id, key, hash, body);
     return body;
@@ -46,7 +49,7 @@ export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolea
   const top = [...claims].sort((a, b) => rank.get(a.id)! - rank.get(b.id)! || b.weight - a.weight).slice(0, 80);
   let overview = final && claims.length
     ? await write("index", `Seed: ${run.seed}\nBrief: ${run.brief}\n\nClaims:\n${list(top)}\n\nConflicts: ${ks.map((k) => `c${k.a} vs c${k.b}`).join(", ") || "none"}`,
-      "Write the opening page of this research, in at most 300 words. The answer is what the brief most wants to know. The points are what matters most across all questions, including the most surprising and the most disputed.", top)
+      "Write the opening page of this research, in at most 300 words. The answer is what the brief most wants to know. The points are what matters most across all questions, including the most surprising and the most disputed.", top, true)
     : db.query<{ body: string }, [number]>("SELECT body FROM page WHERE run_id = ? AND key = 'index'").get(run.id)?.body ?? "";
 
   if (final) {

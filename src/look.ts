@@ -77,9 +77,13 @@ export async function cover(db: Database, llm: LLM, run: Run): Promise<void> {
   const taken = new Set(db.query<{ url: string }, [number]>("SELECT url FROM cover WHERE run_id != ?").all(run.id).map((c) => c.url)); // no picture twice on the shelf
   const all = [...read, ...free], data = await Promise.all(all.map((p) => load(p.look))), list = all.map((p, i) => ({ ...p, data: data[i]! })).filter((p) => p.data && !taken.has(p.url));
   if (!list.length) return;
+  const sheet = (ps: typeof list) => [{ type: "input_text", text: `Topic: ${run.title}. ${run.brief}` }, ...ps.flatMap((p, i) => [{ type: "input_text", text: `Picture ${i}: ${p.credit}` }, show(p.data)])];
+  // Pictures are most of the price here, so the small model sorts out all but five.
+  const few = list.length <= 5 ? list : (await llm.json<{ best: number[] }>("fast:look at pictures", "Pick the 5 best candidates for the cover of a research topic, best first: a clear subject that fits the topic, literally or as an apt image of its idea, with strong color or contrast. Never a page of writing, a screenshot full of text, a title card, a logo or a talking head. Keep both paintings and photos if both have good ones.", sheet(list), obj({ best: arr(int) }))).best.flatMap((n) => list[n] ?? []).slice(0, 5);
+  if (!few.length) return;
   const r = await llm.json<{ picture: number; score: number; hue: number; x: number; y: number }>("write:choose a cover",
     "Choose the cover picture of a research topic. It must fit the topic, literally or as an apt image of its idea, and be beautiful as a large print: one clear subject, strong color or contrast, something to look at twice. A fine painting usually beats an ordinary photo or a video frame. Rich color or deep contrast beats a pale sketch. Never a page of writing, a screenshot full of text, a title card, a logo, a collage, a watermark, a talking head, a dull or cluttered snapshot, or something that only loosely fits. score 0-10, 6 or more only for a picture a good magazine would print with this topic. hue: the most striking color in it as an angle: red 25, orange 55, yellow 95, green 145, teal 190, blue 255, purple 305, pink 350. x, y: where the subject's middle is, in percent from the left and the top.",
-    [{ type: "input_text", text: `Topic: ${run.title}. ${run.brief}` }, ...list.flatMap((p, i) => [{ type: "input_text", text: `Picture ${i}: ${p.credit}` }, show(p.data)])], obj({ picture: int, score: int, hue: int, x: int, y: int }));
-  const p = list[r.picture], pct = (n: number) => Math.max(0, Math.min(100, Math.round(n) || 50));
+    sheet(few), obj({ picture: int, score: int, hue: int, x: int, y: int }));
+  const p = few[r.picture], pct = (n: number) => Math.max(0, Math.min(100, Math.round(n) || 50));
   if (p && r.score >= 5) db.query("INSERT OR REPLACE INTO cover VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(run.id, p.url, p.small, p.credit, p.page, ((Math.round(r.hue) || 0) % 360 + 360) % 360, pct(r.x), pct(r.y));
 }
