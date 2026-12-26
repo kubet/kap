@@ -2,8 +2,8 @@ import { limiter, sleep } from "./text.ts";
 
 export const MODELS = {
   fast: process.env.KAP_MODEL_FAST || "gpt-6-luna", // triage, extraction, dedupe
-  write: process.env.KAP_MODEL_WRITE || "gpt-6.1-terra", // wiki pages
-  think: process.env.KAP_MODEL_THINK || "gpt-6.2-sol", // planning, steering
+  write: process.env.KAP_MODEL_WRITE || "gpt-6.1-terra", // choosing what to read, confirming repeats, wiki pages
+  think: process.env.KAP_MODEL_THINK || "gpt-6.2-sol", // planning, steering, confirming cross-checks
 };
 // USD per 1M tokens [input, cached input, output]. Standard tier, checked 2026-12-26.
 const PRICE: Record<string, [number, number, number]> = {

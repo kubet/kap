@@ -190,7 +190,7 @@ ${GUIDE}`,
     if (!list.length) return false;
     const goals = this.goals(id), price = (v: Row) => 0.004 + 0.001 * Math.min(MAX_CHUNKS, Math.ceil(v.duration / 720));
     const have = this.db.query<{ channel: string; n: number }, [number]>("SELECT channel, COUNT(*) n FROM video WHERE run_id = ? AND status = 'read' GROUP BY channel ORDER BY n DESC LIMIT 25").all(id);
-    const d = await this.llm.json<{ min_views: number; expand: number[]; read: number[]; why: string }>("think",
+    const d = await this.llm.json<{ min_views: number; expand: number[]; read: number[]; why: string }>("write",
       `You choose what a YouTube research engine reads next. You decide how many: there is no quota, only the budget.
 Views matter most among relevant videos: they show what people found worth watching. A high like rate, or many more views than the channel has subscribers, is a further good sign. When two videos could fill the same need, always take the more watched one. A barely watched video is almost always slop: skip it, however well its title fits, unless it is a primary source (the actual maker, expert or company speaking) that no better-watched video on the list covers. Only days-old videos get some slack. Never spend on long videos hardly anyone watched. Reading fewer videos is fine. Weigh length against price.
 min_views: the fewest views a YouTube video on this topic needs to be worth reading, judging by what good videos on the list get. Everything below it is dropped automatically, so set it where slop starts: high for popular topics, low only for truly niche ones.
@@ -312,10 +312,10 @@ Answer for every n. ${DATA}`,
       for (const x of r.pairs) { const p = pairs[x.n]; if (p && x.relation !== "separate") links[p.n]!.push({ relation: x.relation, o: p.o }); }
     }
     // Claim-to-claim matching overstates agreement (measured: about 1 in 3 links held up), so a link
-    // counts only if the stronger model finds the point in what this video actually says.
+    // counts only if a better model finds the point in what this video actually says.
     const claimed = links.flatMap((ls, n) => ls.filter((l) => l.relation !== "contradicts").map((l) => ({ n, l })));
     if (claimed.length) {
-      const r = await this.llm.json<{ items: { n: number; supports: boolean }[] }>("think",
+      const r = await this.llm.json<{ items: { n: number; supports: boolean }[] }>("write",
         `For each item: does the excerpt on its own make the claim's core point? It may word it differently or omit side details, but someone who heard only the excerpt should come away believing the claim. Same topic is not enough. If the claim is about a named product, company or person, the excerpt must be about that one too. Answer for every n. ${DATA}`,
         claimed.map(({ n, l }, i) => `${i}. CLAIM: ${l.o.text}\n   EXCERPT: ${claims[n]!.context}`).join("\n"),
         obj({ items: arr(obj({ n: int, supports: bool })) }));

@@ -1,8 +1,6 @@
-<p align="center"><img src="assets/kap.svg" alt="kap: a drop of knowledge" width="100%"></p>
+<p align="center"><img src="assets/kap.svg" alt="KAP: Knowledge Acquisition Pipeline" width="100%"></p>
 
-**kap** turns one seed into a small wiki where every sentence links to where it was said. It digs through YouTube the way a curious person does: search, open what people actually watch, follow the recommendations, compare what different people say.
-
-*Kap* is Serbian for *drop*.
+**kap** (Knowledge Acquisition Pipeline) turns one seed into a small wiki where every sentence links to where it was said. It digs through YouTube the way a curious person does: search, open what people actually watch, follow the recommendations, compare what different people say.
 
 ```sh
 git clone https://github.com/kubet/kap && cd kap && bun install
@@ -46,7 +44,7 @@ YouTube is the main one. When they fit: Hacker News, Wikipedia, arXiv, GitHub, S
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:latest --wait
+pt template build kap --image ghcr.io/kubet/kap:0.1.0 --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
 pt sandbox create --name kap -t kap                  # prints the sandbox id
 pt secret bind openai --sandbox <id> --env-name OPENAI_API_KEY
