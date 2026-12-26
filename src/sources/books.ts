@@ -6,8 +6,8 @@ export const books: WebSource = {
   guide: "public-domain books, roughly before 1930. Value: a title or author, not a topic.",
   url: (ref) => `https://www.gutenberg.org/ebooks/${ref}`,
   async search(q) {
-    const j = await json(`https://gutendex.com/books/?search=${enc(q)}`).catch(() => null);
-    if (!j) { // the index is often down; the library's own feed has less detail
+    const j = await Promise.race([json(`https://gutendex.com/books/?search=${enc(q)}`), new Promise<null>((r) => setTimeout(r, 4000, null))]).catch(() => null);
+    if (!j) { // the index is often down or slow; the library's own feed has less detail
       const feed = await (await get(`https://www.gutenberg.org/ebooks/search.opds/?query=${enc(q)}`)).text(), tag = (e: string, t: string) => htmlToText(e.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1] ?? "").trim();
       return feed.split("<entry>").slice(1).flatMap((e) => { const id = e.match(/ebooks\/(\d+)\.opds/)?.[1]; return id ? [item({ id: `book:${id}`, title: tag(e, "title"), channel: tag(e, "content") || "Unknown author", duration: 18_000 })] : []; }).slice(0, 10);
     }

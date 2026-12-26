@@ -13,7 +13,7 @@
 | Wikidata | Entity search and SPARQL, as plain sentences |
 | arXiv | arXiv API, with the figures of the paper |
 | Europe PMC | REST API: medical and life science studies, full text when open |
-| Crossref | REST API: abstracts of journal articles, with citation counts |
+| Crossref | Journal articles of every field with citation counts, found through [OpenAlex](https://openalex.org) and, when its free daily limit is used up, the Crossref REST API |
 | GitHub | REST API: repositories and their READMEs |
 | Stack Exchange | Stack Exchange API |
 | Project Gutenberg | [Gutendex](https://gutendex.com), a free service that is sometimes down; kap then uses the catalog of gutenberg.org. |

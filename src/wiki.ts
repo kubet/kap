@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimsOf, conflicts, questions, type Claim, type Run } from "./db.ts";
 import { arr, nullable, obj, str, type LLM } from "./llm.ts";
-import { illustrate, shot } from "./look.ts";
+import { candidates, illustrate, shot } from "./look.ts";
 import { isVideo, isYouTube, link, sourceName } from "./sources/index.ts";
 import { clock, enforceCitations, reach, slug } from "./text.ts";
 import { appraise, month } from "./weight.ts";
@@ -34,26 +34,28 @@ export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolea
     return body;
   };
 
-  const pages = (await Promise.all(qs.map(async (q) => {
+  // The opening page needs every side, not only the heaviest voice: the best claims of each question in turn, disputes included.
+  const torn = new Set(ks.flatMap((k) => [k.a, k.b])), rank = new Map<number, number>(), seen = new Map<number | null, number>();
+  for (const c of claims) { const n = seen.get(c.question_id) ?? 0; seen.set(c.question_id, n + 1); rank.set(c.id, n - (torn.has(c.id) ? 3 : 0)); }
+  const top = [...claims].sort((a, b) => rank.get(a.id)! - rank.get(b.id)! || b.weight - a.weight).slice(0, 80);
+  const opening = final && claims.length
+    ? write("index", `Seed: ${run.seed}\nBrief: ${run.brief}\n\nClaims:\n${list(top)}\n\nConflicts: ${ks.map((k) => `c${k.a} vs c${k.b}`).join(", ") || "none"}`,
+      "Write the opening page of this research, in at most 300 words. The answer is what the brief most wants to know. The points are what matters most across all questions, including the most surprising and the most disputed.", top, true)
+    : Promise.resolve(db.query<{ body: string }, [number]>("SELECT body FROM page WHERE run_id = ? AND key = 'index'").get(run.id)?.body ?? "");
+
+  const hunt = final && claims.length ? candidates(db, llm, run) : undefined; hunt?.catch(() => {}); // the slowest part of the cover, so it starts first
+  const [first, written] = await Promise.all([opening, Promise.all(qs.map(async (q) => {
     const mine = claims.filter((c) => c.question_id === q.id).slice(0, 60);
     if (mine.length < 2) return null;
     const ids = new Set(mine.map((c) => c.id)), clash = ks.filter((k) => ids.has(k.a) && ids.has(k.b));
     const facts = `Question: ${q.text}\n\nClaims:\n${list(mine)}\n\nConflicts: ${clash.map((k) => `c${k.a} vs c${k.b}`).join(", ") || "none"}`;
     const body = await write(`q${q.id}`, facts, "Write the page that answers this question, in at most 330 words.", mine);
     return { q, body, file: `${slug(q.text)}-q${q.id}.md` };
-  }))).filter((p) => p !== null);
-
-  // The opening page needs every side, not only the heaviest voice: the best claims of each question in turn, disputes included.
-  const torn = new Set(ks.flatMap((k) => [k.a, k.b])), rank = new Map<number, number>(), seen = new Map<number | null, number>();
-  for (const c of claims) { const n = seen.get(c.question_id) ?? 0; seen.set(c.question_id, n + 1); rank.set(c.id, n - (torn.has(c.id) ? 3 : 0)); }
-  const top = [...claims].sort((a, b) => rank.get(a.id)! - rank.get(b.id)! || b.weight - a.weight).slice(0, 80);
-  let overview = final && claims.length
-    ? await write("index", `Seed: ${run.seed}\nBrief: ${run.brief}\n\nClaims:\n${list(top)}\n\nConflicts: ${ks.map((k) => `c${k.a} vs c${k.b}`).join(", ") || "none"}`,
-      "Write the opening page of this research, in at most 300 words. The answer is what the brief most wants to know. The points are what matters most across all questions, including the most surprising and the most disputed.", top, true)
-    : db.query<{ body: string }, [number]>("SELECT body FROM page WHERE run_id = ? AND key = 'index'").get(run.id)?.body ?? "";
+  }))]);
+  const pages = written.filter((p) => p !== null); let overview = first;
 
   if (final) {
-    await illustrate(db, llm, run).catch((e: Error) => console.error(`  no pictures: ${e.message}`)); // a page without pictures is still a page
+    await illustrate(db, llm, run, undefined, hunt).catch((e: Error) => console.error(`  no pictures: ${e.message}`)); // a page without pictures is still a page
     const body = new Map(db.query<{ key: string; body: string }, [number]>("SELECT key, body FROM page WHERE run_id = ?").all(run.id).map((p) => [p.key, p.body]));
     overview = body.get("index") ?? overview;
     for (const p of pages) p.body = body.get(`q${p.q.id}`) ?? p.body;

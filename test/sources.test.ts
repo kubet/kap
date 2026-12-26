@@ -2,6 +2,7 @@ import { bodyText } from "../src/sources/europepmc.ts";
 import { expect, test } from "bun:test";
 import { entries } from "../src/sources/feed.ts";
 import { around, article, idOf, readable } from "../src/sources/web.ts";
+import { unindex } from "../src/sources/crossref.ts";
 import { captions } from "../src/sources/tiktok.ts";
 // @ts-ignore plain browser module
 import { assign, SCHEMES } from "../src/ui/colors.js";
@@ -63,4 +64,8 @@ test("topics get different colors, near those of their picture, and keep them", 
   expect(new Set(a.values()).size).toBeGreaterThan(7);
   expect(assign([...ten, { id: 11, hue: 200 }]).get(4)).toBe(a.get(4));
   expect(SCHEMES[assign([{ id: 1, hue: 260 }]).get(1)].h).toBe(266);
+});
+test("an abstract is put back in order", () => {
+  expect(unindex({ sleep: [1, 4], Good: [0], helps: [2], more: [3] })).toBe("Good sleep helps more sleep");
+  expect(unindex(null)).toBe("");
 });
