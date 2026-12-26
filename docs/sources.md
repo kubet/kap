@@ -17,7 +17,7 @@ The model picks sources per topic, so a mystery story never searches GitHub. `KA
 
 Left out on purpose: scraping X with a logged-in account (it gets accounts banned), DuckDuckGo (it answers programs with a captcha), and Common Crawl (it has no search). Pictures are shown from their source, never collected.
 
-YouTube has no official way to do this. kap uses unofficial endpoints, which can change or block an IP; `KAP_PROXIES` takes a list of proxies.
+YouTube has no official way to do this. kap uses unofficial endpoints, which can change or block an IP; `KAP_PROXIES` takes a list of proxies. On Platinum, use the residential proxy of the box instead (see the README).
 
 Everything else is [Bun](https://bun.sh) with its built-in SQLite, and the OpenAI API for the models listed in [`src/llm.ts`](../src/llm.ts).
 

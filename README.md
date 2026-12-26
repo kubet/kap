@@ -63,6 +63,12 @@ pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 
 pt sandbox open <id> 8080                            # the reader, as a private link; it grows during the dig
 ```
 
+If a source blocks the box, give it a residential address (billed per GiB; try another country if one is refused):
+
+```sh
+pt sandbox network <id> --residential-proxy gb --residential-bypass api.openai.com
+```
+
 The key is added to requests outside the box and never stored in it; `injected` is only a placeholder. Anyone with the reader link can read, write pages and ask questions; `pt sandbox unexpose <id> 8080` ends it. To update, delete the template before building it again: an existing name is kept as it is. The image is rebuilt on every push to `main` and runs on any host.
 
 ## Is a change better?
