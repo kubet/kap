@@ -1,5 +1,7 @@
 node_modules
 data
+assets
+bench
 wiki
 .git
 .env*

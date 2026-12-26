@@ -1,0 +1,14 @@
+[
+  { "seed": "how to brew better espresso at home", "ask": [
+    "What dose, yield and time make a sensible starting recipe?", "How should grind size change when a shot tastes sour or bitter?", "What causes channeling and how is it prevented?",
+    "How does water temperature affect light versus dark roasts?", "How much does the grinder matter compared with the machine?", "How fresh should beans be, and how long should they rest?",
+    "What water hardness or minerals work well?", "Which popular tools or steps make little difference?" ] },
+  { "seed": "why ancient Rome fell", "ask": [
+    "What role did inflation and debased coinage play?", "How did migration and pressure from other peoples matter?", "Why did the eastern half survive longer?",
+    "How did civil wars and short reigns weaken the state?", "What part did plague and climate play?", "How did the army and its recruitment change?",
+    "Why do some historians say Rome transformed instead of falling?", "Which popular explanations do historians reject?" ] },
+  { "seed": "how to train for a first marathon", "ask": [
+    "How many weeks and what weekly distance suit a beginner?", "How long should the longest run be, and why?", "How much running should be easy, and how is easy judged?",
+    "What should be eaten and drunk during the race?", "How should the last weeks before the race be reduced?", "Which injuries are common and how are they avoided?",
+    "How should the race be paced?", "What strength training or cross-training helps?" ] }
+]

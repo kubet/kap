@@ -37,7 +37,7 @@ function fakeLLM(relation: string, supports: boolean) {
       if (system.startsWith("Judge each pair")) return { pairs: [...input.matchAll(/A: claim (\w)\nB: claim (\w)/g)].map((m, n) => ({ n, relation: m[1] === "c" || m[2] === "c" ? "contradicts" : relation })) };
       if (system.startsWith("For each item")) return { items: [...input.matchAll(/CLAIM:/g)].map((_, n) => ({ n, supports })) };
       if (system.startsWith("You steer")) return { questions: [{ id: 1, status: "answered", note: "" }], new_questions: [], probes: [], stop: true, stop_reason: "enough" };
-      return { markdown: "Verifiers help [c1]. Invented sentence." };
+      return { answer: "Verifiers help [c1]. Invented sentence.", points: [], missing: "" };
     },
   };
   return llm;

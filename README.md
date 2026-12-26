@@ -1,14 +1,15 @@
 <p align="center"><img src="assets/kap.svg" alt="KAP: Knowledge Acquisition Pipeline" width="100%"></p>
 
-**kap** (Knowledge Acquisition Pipeline) turns one seed into a small wiki where every sentence links to where it was said. It digs through YouTube the way a curious person does: search, open what people actually watch, follow the recommendations, compare what different people say.
+**kap** (Knowledge Acquisition Pipeline) turns one seed into a small wiki where every sentence links to where it was said. It digs the way a curious person does: search videos, papers, forums and code, open what is worth the time, follow the trail, compare what different people say.
 
 ```sh
 git clone https://github.com/kubet/kap && cd kap && bun install
 export OPENAI_API_KEY=...
 bun kap dig "why sourdough bread fails" --budget 0.30
+bun kap open
 ```
 
-You need [Bun](https://bun.sh) and an OpenAI key. YouTube needs no key.
+You need [Bun](https://bun.sh) and an OpenAI key. The sources need no keys.
 
 ## What you get
 
@@ -18,11 +19,22 @@ Claims with sources, and the disagreements between them. From a real run:
 >
 > **Disputed:** the writers finished the season 6 outline before season 5 aired. [Manufacturing Intellect 14:12](https://youtu.be/SqBsFgeEH-0?t=852)
 
+## Read it one fact at a time
+
+<img src="assets/reader.png" alt="One fact on the right, and on the left a drop made of text that fills as you read" width="100%">
+
+`kap open` starts a small reader on your machine.
+
+- **One fact per screen.** Space for the next. Each one fills the drop, and a full drop means you are done.
+- **The proof is one click away.** The video plays at the second it was said. The number in a drop is how many independent sources say it.
+- **Ask.** Press `/`, type a question, hit enter: a short answer from what kap has read, or a plain "not read yet".
+- **Write.** Your own pages, with videos, pictures and claims pulled in with their source. Saved as Markdown in `wiki/notes`.
+
 ## How it digs
 
-1. **Search.** Plans questions, then searches YouTube and any other source that fits the topic.
-2. **Fan out.** Opens YouTube's recommendations on promising videos, then looks again.
-3. **Choose.** A model weighs views, likes, channel size, length and price, and sets its own bar for what is worth reading. Your budget is the limit.
+1. **Search.** Plans questions, then searches the sources that fit the topic.
+2. **Fan out.** Follows recommendations from the promising finds, then looks again.
+3. **Choose.** A model weighs popularity, author, length and price, and sets its own bar for what is worth reading. Your budget is the limit.
 4. **Read.** Pulls out claims, each with a quote. Code drops any quote that is not in the transcript.
 5. **Cross-check.** Compares claims with everything else it has read, looking for a second source or a contradiction.
 6. **Steer.** Finds the gaps and goes again.
@@ -39,26 +51,28 @@ Claude plans the tasks and steers each round; the cheaper models do the reading.
 
 ## Sources
 
-YouTube is the main one. When they fit: Hacker News, Wikipedia, arXiv, GitHub, Stack Exchange, Project Gutenberg. Each is [one small file](src/sources), and [adding yours](CONTRIBUTING.md) takes three functions.
+Video, the open web, papers, encyclopedias, forums, posts, code and old books. The model uses only what fits the topic. [The full list and the libraries behind it](docs/sources.md). Each source is [one small file](src/sources), and [adding yours](CONTRIBUTING.md) takes three functions.
 
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:0.1.0 --wait
+pt template build kap --image ghcr.io/kubet/kap:0.2.0 --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
-pt sandbox create --name kap -t kap                  # prints the sandbox id
-pt secret bind openai --sandbox <id> --env-name OPENAI_API_KEY
-pt sandbox exec <id> 'nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 &'
-pt sandbox exec <id> 'tail -5 /data/log'             # a dig takes a few minutes
-pt sandbox exec <id> 'tar czf /tmp/wiki.tgz -C /data wiki' && pt sandbox cp <id>:/tmp/wiki.tgz .
+pt sandbox create --name kap -t kap --secret openai --env OPENAI_API_KEY=injected   # prints the sandbox id
+pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 < /dev/null &'
+pt sandbox open <id> 8080                            # the reader, as a private link; it grows during the dig
 ```
 
-The key is added to requests outside the box and never stored in it. The image is rebuilt on every push to `main` and runs on any host.
+The key is added to requests outside the box and never stored in it; `injected` is only a placeholder. Anyone with the reader link can read, write pages and ask questions; `pt sandbox unexpose <id> 8080` ends it. The image is rebuilt on every push to `main` and runs on any host.
+
+## Is a change better?
+
+`bun bench main my-branch` runs two versions on the same topics and budget, and a blind judge scores both. [How it works](bench/README.md).
 
 ## Good to know
 
-- kap reports what people said, not what is true.
-- It uses YouTube's unofficial endpoints, which can change or block an IP. `KAP_PROXIES` takes a list of proxies.
+- kap reports what people said, not what is true. Several sources agreeing is a good sign, not proof.
+- Some sources have no official API and can change or block an IP. [Details](docs/sources.md).
 - The budget is checked between steps, so a run can go a few cents over.
 - `bun kap --help` lists every command, `.env.example` every setting.
 

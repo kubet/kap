@@ -2,22 +2,28 @@ import type { Database } from "bun:sqlite";
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimsOf, conflicts, questions, type Claim, type Run } from "./db.ts";
-import { obj, str, type LLM } from "./llm.ts";
+import { arr, nullable, obj, str, type LLM } from "./llm.ts";
 import { isYouTube, link, sourceName } from "./sources/index.ts";
 import { clock, enforceCitations, reach, slug } from "./text.ts";
 
-const STYLE = `Plain, dense Markdown. Every sentence and bullet must end with the ids of the claims that prove it, like [c12] or [c12][c40]; anything uncited is deleted automatically. State only what the claims say. Merge overlapping claims into one sentence. Prefer claims backed by more channels, then by widely watched and well liked videos, but never present popularity as proof; mark single-source ones with "one source says" when it matters. Attribute opinions. If claims conflict, say so and cite both. No introduction, no conclusion, no filler, no title.`;
+export const WIKI = process.env.KAP_WIKI || join(import.meta.dir, "../wiki");
+const STYLE = `You write for a curious, busy reader who will act on this. Fill these fields:
+answer: the direct answer in 1-2 plain sentences, at most 35 words, specific enough to be useful if nothing else is read. Say something a reader could disagree with; never describe the topic or announce what follows.
+points: 3-6 things worth knowing, most useful first. Each is shown alone on a card, so it must make sense without the others. title: the takeaway itself as a short sentence of at most 9 words ("Let hope win small, local victories"), never a label ("Themes"); it must follow from its text. text: 1-3 short sentences, at most 50 words, that explain why or how and give the most concrete example, number or name the claims contain. If sources conflict, make the conflict a point and say who holds which view. show: the id of one claim whose original moment is worth seeing or hearing, or null; at most 2 per page.
+missing: one short sentence naming what the claims leave unanswered for this reader, or an empty string.
+Every sentence in answer and text must end with the ids of the claims that prove it, like [c12] or [c12][c40]; uncited sentences are deleted automatically. State only what the claims say; never add causes, certainty or advice they do not contain. Merge overlapping claims. Prefer claims backed by more sources, then widely watched ones, but never present popularity as proof. The page shows the source beside each sentence, so do not write "one source says"; when something is an opinion, a personal test or disputed, name who says it. Use everyday words and short sentences. No filler, no hedging phrases. In each answer and text put **double stars** around the one phrase of 2-6 words that matters most; no other Markdown.`;
 
 /** Rewrites only pages whose claims changed. Pages are rewritten, never appended to, so they stay short. */
 export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolean): Promise<string> {
   const claims = claimsOf(db, run.id), qs = questions(db, run.id), ks = conflicts(db, run.id);
-  const list = (cs: Claim[]) => cs.map((c) => `[c${c.id}] (${c.support} channels, ${isYouTube(c.source) ? reach(c.views, c.likes) : sourceName(c.source)}, ${c.kind}) ${c.text}`).join("\n");
+  const who = new Map(db.query<{ id: number; by: string }, [number]>("SELECT c.id, (SELECT channel FROM evidence WHERE claim_id = c.id ORDER BY rowid LIMIT 1) by FROM claim c WHERE c.run_id = ?").all(run.id).map((r) => [r.id, r.by]));
+  const list = (cs: Claim[]) => cs.map((c) => `[c${c.id}] (${who.get(c.id)}${c.support > 1 ? ` and ${c.support - 1} more` : ""}, ${isYouTube(c.source) ? reach(c.views, c.likes) : sourceName(c.source)}, ${c.kind}) ${c.text}`).join("\n");
   const write = async (key: string, facts: string, prompt: string, allowed: Claim[]) => {
-    const hash = Bun.hash(facts).toString(36);
+    const hash = Bun.hash(prompt + STYLE + facts).toString(36);
     const old = db.query<{ hash: string; body: string }, [number, string]>("SELECT hash, body FROM page WHERE run_id = ? AND key = ?").get(run.id, key);
     if (old?.hash === hash) return old.body;
-    const r = await llm.json<{ markdown: string }>("write", `${prompt}\n${STYLE}`, facts, obj({ markdown: str }));
-    const body = enforceCitations(r.markdown, new Set(allowed.map((c) => c.id)));
+    const r = await llm.json<Draft>("write", `${prompt}\n${STYLE}`, facts, obj({ answer: str, points: arr(obj({ title: str, text: str, show: nullable("integer") })), missing: str }));
+    const body = compose(r, new Set(allowed.map((c) => c.id)));
     db.query("INSERT OR REPLACE INTO page VALUES (?, ?, ?, ?)").run(run.id, key, hash, body);
     return body;
   };
@@ -27,14 +33,14 @@ export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolea
     if (mine.length < 2) return null;
     const ids = new Set(mine.map((c) => c.id)), clash = ks.filter((k) => ids.has(k.a) && ids.has(k.b));
     const facts = `Question: ${q.text}\n\nClaims:\n${list(mine)}\n\nConflicts: ${clash.map((k) => `c${k.a} vs c${k.b}`).join(", ") || "none"}`;
-    const body = await write(`q${q.id}`, facts, "Write the wiki page answering this question. Start with the direct answer in 1-2 sentences, then the details that matter, under short ## headings only if needed. At most 350 words.", mine);
+    const body = await write(`q${q.id}`, facts, "Write the page that answers this question, in at most 330 words.", mine);
     return { q, body, file: `${slug(q.text)}-q${q.id}.md` };
   }))).filter((p) => p !== null);
 
   const top = claims.slice(0, 80);
   const overview = final && claims.length
     ? await write("index", `Seed: ${run.seed}\nBrief: ${run.brief}\n\nClaims:\n${list(top)}\n\nConflicts: ${ks.map((k) => `c${k.a} vs c${k.b}`).join(", ") || "none"}`,
-      "Write the top summary of this research: the 5-8 findings that matter most to the brief, as bullets, most important first, including the most surprising and the most disputed. At most 200 words.", top)
+      "Write the opening page of this research, in at most 300 words. The answer is what the brief most wants to know. The points are what matters most across all questions, including the most surprising and the most disputed.", top)
     : db.query<{ body: string }, [number]>("SELECT body FROM page WHERE run_id = ? AND key = 'index'").get(run.id)?.body ?? "";
 
   const proof = new Map<number, { video_id: string; t: number; channel: string; quote: string }[]>();
@@ -42,23 +48,41 @@ export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolea
   const cite = (md: string) => md.replace(/(?:\s*\[c\d+\])+/g, (group) => citations([...group.matchAll(/\d+/g)].map((m) => proof.get(Number(m[0])) ?? []))
     .map((e) => ` [${e.channel.replace(/[[\]]/g, "") || "video"}${isYouTube(e.video_id) ? ` ${clock(e.t)}` : ""}](${link(e.video_id, e.t, e.quote)})`).join(""));
 
-  const dir = join(process.env.KAP_WIKI || join(import.meta.dir, "../wiki"), ...(run.project ? [slug(run.project)] : []), `${run.id}-${slug(run.title || run.seed)}`);
+  const page = (md: string) => cite(md.replace(/^!c(\d+)$/gm, (_, id) => { const e = proof.get(Number(id))?.[0]; return e ? `> "${e.quote}"[c${id}]` : ""; }));
+
+  const dir = join(WIKI, ...(run.project ? [slug(run.project)] : []), `${run.id}-${slug(run.title || run.seed)}`);
   mkdirSync(dir, { recursive: true });
   const n = db.query<{ v: number; ch: number }, [number]>("SELECT COUNT(*) v, COUNT(DISTINCT channel) ch FROM video WHERE run_id = ? AND status = 'read'").get(run.id)!;
   const files = new Map([["index.md", `# ${run.title || run.seed}
 
-${run.brief}
+${overview ? page(overview) : run.brief}
 
-${overview ? `## Findings\n\n${cite(overview)}\n\n` : ""}## Questions
+## Questions
 
 ${qs.map((q) => { const p = pages.find((x) => x.q.id === q.id); return `- **${q.status}** ${p ? `[${q.text}](${p.file})` : q.text}${q.status !== "answered" && q.note ? `\n  - ${q.note}` : ""}`; }).join("\n")}
 
 _${claims.length} claims from ${n.v} sources by ${n.ch} channels or authors, ${run.round} rounds, $${run.cost.toFixed(2)}._
-`], ...pages.map((p) => [p.file, `# ${p.q.text}\n\n${cite(p.body)}\n\n[Back](index.md)\n`] as const)]);
+`], ...pages.map((p) => [p.file, `# ${p.q.text}\n\n${page(p.body)}\n\n[Back](index.md)\n`] as const)]);
   for (const f of readdirSync(dir)) if (/-q\d+\.md$/.test(f) && !files.has(f)) rmSync(join(dir, f));
   for (const [f, body] of files) writeFileSync(join(dir, f), body);
   if (run.project) writeProject(db, run.project, join(dir, ".."));
   return dir;
+}
+
+type Draft = { answer: string; points: { title: string; text: string; show: number | null }[]; missing: string };
+const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+/** The stored page: the answer, then "## takeaway" with its text, "!c12" for a moment worth showing, and a last line for what is not covered. */
+export function compose(d: Draft, valid: Set<number>): string {
+  const parts = [enforceCitations(flat(d.answer), valid)];
+  let shown = 0;
+  for (const p of d.points) {
+    const text = enforceCitations(flat(p.text), valid);
+    if (!text) continue; // a takeaway with nothing behind it goes too
+    parts.push(`## ${flat(p.title).replace(/\s*\[c\d+\]/g, "").replace(/\.$/, "")}`, text);
+    if (p.show !== null && valid.has(p.show) && shown++ < 2) parts.push(`!c${p.show}`);
+  }
+  if (flat(d.missing)) parts.push(`_Not covered: ${flat(d.missing).replace(/_/g, " ")}_`);
+  return parts.filter(Boolean).join("\n\n");
 }
 
 /** At most 4 links per statement: every cited claim's own source first, then other channels that back it. */

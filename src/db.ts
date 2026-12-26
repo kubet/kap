@@ -2,7 +2,8 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export function openDb(path = process.env.KAP_DB || join(import.meta.dir, "../data/kap.db")) {
+export const DB = process.env.KAP_DB || join(import.meta.dir, "../data/kap.db");
+export function openDb(path = DB) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true, strict: true });
   db.exec(`
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS evidence (claim_id INTEGER NOT NULL REFERENCES claim(
   UNIQUE (claim_id, video_id));
 CREATE TABLE IF NOT EXISTS conflict (a INTEGER NOT NULL REFERENCES claim(id), b INTEGER NOT NULL REFERENCES claim(id), PRIMARY KEY (a, b));
 CREATE TABLE IF NOT EXISTS page (run_id INTEGER NOT NULL REFERENCES run(id), key TEXT NOT NULL, hash TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (run_id, key));
+CREATE TABLE IF NOT EXISTS note (id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 1, updated INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS claim_run ON claim (run_id);
 CREATE INDEX IF NOT EXISTS evidence_video ON evidence (video_id);`);
   if (!db.query("SELECT 1 FROM pragma_table_info('run') WHERE name = 'project'").get()) db.exec("ALTER TABLE run ADD COLUMN project TEXT NOT NULL DEFAULT ''");

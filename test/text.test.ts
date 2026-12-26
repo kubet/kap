@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chunk, enforceCitations, limiter, locateQuote, parseAgeDays, parseClock, parseCount, popularity } from "../src/text.ts";
 import { htmlToText } from "../src/sources/http.ts";
 import { link, paragraphs } from "../src/sources/index.ts";
-import { citations } from "../src/wiki.ts";
+import { citations, compose } from "../src/wiki.ts";
 import { parseJson3, pickTrack } from "../src/youtube.ts";
 
 const segs = [{ t: 0, text: "Welcome back everyone" }, { t: 5, text: "we cut the error rate from 40 percent" }, { t: 9, text: "to 15 percent by adding a verifier" }, { t: 14, text: "thanks for watching" }];
@@ -23,6 +23,11 @@ test("works for non-Latin scripts", () => {
 test("uncited or falsely cited sentences are removed", () => {
   expect(enforceCitations("## Head\nTrue thing. [c1] Made up. Costs 3.5 dollars [c2].\n- Fake [c9].\n- Real [c2][c9].", new Set([1, 2])))
     .toBe("## Head\nTrue thing. [c1] Costs 3.5 dollars [c2].\n- Real [c2].");
+});
+test("a page keeps only what is proven: takeaways without proof go, at most two moments show", () => {
+  const p = (title: string, text: string, show: number | null) => ({ title, text, show });
+  expect(compose({ answer: "Yes [c1]. Trust me.", points: [p("It works.", "Because\nof this [c2].", 2), p("Invented", "No proof.", 1), p("Two", "Two [c1].", 1), p("Three", "Three [c1].", 1), p("Four", "Four [c1].", 9)], missing: "The cost." }, new Set([1, 2])))
+    .toBe("Yes [c1].\n\n## It works\n\nBecause of this [c2].\n\n!c2\n\n## Two\n\nTwo [c1].\n\n!c1\n\n## Three\n\nThree [c1].\n\n## Four\n\nFour [c1].\n\n_Not covered: The cost._");
 });
 test("YouTube number formats", () => {
   expect([parseCount("348,964 views"), parseCount("1.2M"), parseCount("20K"), parseCount(undefined)]).toEqual([348964, 1200000, 20000, 0]);

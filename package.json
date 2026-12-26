@@ -1,6 +1,6 @@
 {
   "name": "kap",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -9,7 +9,8 @@
   "scripts": {
     "kap": "bun src/cli.ts",
     "test": "bun test",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "bench": "bun bench/run.ts"
   },
   "dependencies": {
     "youtubei.js": "^18.3.0"

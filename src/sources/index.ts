@@ -2,14 +2,16 @@ import type { Segment } from "../text.ts";
 import { NoTranscript, YouTube, type Transcript, type Video } from "../youtube.ts";
 import { arxiv } from "./arxiv.ts";
 import { books } from "./books.ts";
+import { crossref } from "./crossref.ts";
 import { github } from "./github.ts";
 import { hackernews } from "./hackernews.ts";
 import { esc } from "./http.ts";
 import { stackexchange } from "./stackexchange.ts";
-import type { WebSource } from "./types.ts";
+import type { Context, WebSource } from "./types.ts";
+import { web, x } from "./web.ts";
 import { wikipedia } from "./wikipedia.ts";
 
-const ALL: WebSource[] = [hackernews, wikipedia, arxiv, github, stackexchange, books];
+const ALL: WebSource[] = [web, hackernews, x, wikipedia, arxiv, crossref, github, stackexchange, books];
 /** KAP_SOURCES picks a subset ("wikipedia,arxiv"), or "none" for YouTube only. */
 const allowed = process.env.KAP_SOURCES?.split(",").map((s) => s.trim()).filter(Boolean);
 for (const n of allowed ?? []) if (n !== "none" && !ALL.some((s) => s.name === n)) throw new Error(`KAP_SOURCES: unknown source "${n}", known: ${ALL.map((s) => s.name).join(", ")}`);
@@ -37,14 +39,14 @@ export function paragraphs(text: string): Segment[] {
 }
 
 export class Sources {
-  constructor(private yt = new YouTube()) {}
+  constructor(private ctx: Context, private yt = new YouTube()) {}
   suggest(q: string) { return this.yt.suggest(q); }
   stats(id: string) { return this.yt.stats(id); }
   async find(kind: string, value: string): Promise<Video[]> {
     if (kind === "search" || kind === "related" || kind === "channel") return this.yt[kind](value);
     const s = ON.find((x) => x.name === kind);
     if (!s) throw new Error(`unknown source "${kind}"`);
-    return s.search(value);
+    return s.search(value, this.ctx);
   }
   async transcript(id: string): Promise<Transcript> {
     if (isYouTube(id)) return this.yt.transcript(id);

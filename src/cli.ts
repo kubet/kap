@@ -1,15 +1,17 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
-import { openDb, type Run } from "./db.ts";
+import { dirname, join } from "node:path";
+import { DB, openDb, type Run } from "./db.ts";
 import { find, parseDecision, parsePlan } from "./driver.ts";
 import { Engine, type Limits } from "./engine.ts";
 import { LLM } from "./llm.ts";
 import { clock } from "./text.ts";
 import { isWeb, Sources, WEB } from "./sources/index.ts";
-import { updateWiki } from "./wiki.ts";
+import { serve } from "./ui.ts";
+import { updateWiki, WIKI } from "./wiki.ts";
 import { YouTube } from "./youtube.ts";
 
-const HELP = `kap: digs through YouTube and keeps a small, sourced wiki
+const HELP = `kap: digs through sources and keeps a small, sourced wiki
 
 Driven by Claude (it plans and steers, see .claude/skills/kap):
   kap task "<seed>" --project "<name>" < plan.json    create a task
@@ -23,6 +25,7 @@ On autopilot (OpenAI plans and steers):
   kap dig "<seed>" [--project "<name>"]
   kap resume <task>
 
+  kap open                                            read it all and write your own pages, in the browser
   kap tasks                                           list projects and tasks
   kap search "<query>" | related <video> | transcript <video>    raw YouTube
   kap from <source> "<query>" | read <id>              raw results from another source
@@ -38,7 +41,7 @@ function open(target: string | number, project = "") {
   const db = openDb();
   let id = 0;
   const llm = new LLM((usd) => db.query("UPDATE run SET cost = cost + ? WHERE id = ?").run(usd, id));
-  const engine = new Engine(db, llm, new Sources(), (s) => console.log(s));
+  const engine = new Engine(db, llm, new Sources(llm), (s) => console.log(s));
   id = typeof target === "number" ? engine.run(target).id : Number(db.query("INSERT INTO run (seed, project) VALUES (?, ?)").run(target, project).lastInsertRowid);
   return { db, id, llm, engine };
 }
@@ -63,7 +66,7 @@ async function main() {
   const taskId = () => (/^\d+$/.test(arg) ? Number(arg) : (() => { throw new Error(`${cmd} needs a task number, see: kap tasks`); })());
   const num = (k: "budget" | "rounds") => { const n = Number(o[k]); if (!(n > 0)) throw new Error(`--${k} must be a positive number`); return n; };
   const lim: Limits = { budget: o.budget ? num("budget") : cmd === "step" ? 0.15 : 0.5, rounds: o.rounds ? num("rounds") : undefined };
-  if (cmd !== "tasks" && !arg) throw new Error(`"${cmd}" needs an argument\n\n${HELP}`);
+  if (cmd !== "tasks" && cmd !== "open" && !arg) throw new Error(`"${cmd}" needs an argument\n\n${HELP}`);
   const show = (vs: Awaited<ReturnType<YouTube["search"]>>) => { for (const v of vs) console.log(`${v.id}  ${clock(v.duration).padStart(8)}  ${String(v.views).padStart(10)}  ${v.title} | ${v.channel}`); };
   switch (cmd) {
     case "task": {
@@ -87,14 +90,20 @@ async function main() {
     case "find": return console.log((await find(openDb(), new LLM(() => {}), arg, project)).join("\n") || "nothing found");
     case "dig": return dig(arg, lim, project);
     case "resume": return dig(taskId(), lim);
+    case "open": {
+      const url = `http://localhost:${serve(openDb(), { notes: join(WIKI, "notes"), files: join(dirname(DB), "files") }, Number(process.env.KAP_PORT) || undefined, process.env.KAP_HOST || undefined).port}`;
+      console.log(`${url}  (Ctrl-C to stop)`);
+      if (process.stdout.isTTY) try { Bun.spawn([process.platform === "darwin" ? "open" : "xdg-open", url], { stderr: "ignore" }); } catch {} // no browser here: the address is printed
+      return;
+    }
     case "tasks": for (const r of openDb().query<Run, []>("SELECT * FROM run ORDER BY project, id").all()) console.log(`${r.id}  [${r.project || "no project"}]  ${r.title || r.seed}  round ${r.round}  $${r.cost.toFixed(3)}  (${r.stop_reason ?? "in progress"})`); return;
     case "from": {
       const [kind = "", ...q] = arg.split(" ");
       if (!isWeb(kind) || !q.length) throw new Error(`usage: kap from <${WEB.join("|")}> "<query>"`);
-      for (const v of await new Sources().find(kind, q.join(" "))) console.log(`${v.id}  ${v.title} | ${v.channel} | ${v.snippet.slice(0, 100)}`);
+      for (const v of await new Sources(new LLM(() => {})).find(kind, q.join(" "))) console.log(`${v.id}  ${v.title} | ${v.channel} | ${v.snippet.slice(0, 100)}`);
       return;
     }
-    case "read": for (const s of (await new Sources().transcript(arg)).segments) console.log(s.text); return;
+    case "read": for (const s of (await new Sources({ web: async () => [] }).transcript(arg)).segments) console.log(s.text); return;
     case "search": return show(await new YouTube().search(arg));
     case "related": return show(await new YouTube().related(videoId(arg)));
     case "transcript": for (const s of (await new YouTube().transcript(videoId(arg))).segments) console.log(`[${clock(s.t)}] ${s.text}`); return;

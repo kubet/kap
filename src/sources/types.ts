@@ -1,5 +1,9 @@
 import type { Video } from "../youtube.ts";
 
+export type Hit = { url: string; title: string; about: string };
+/** Web search costs a cent, so it is handed in by whoever pays for it. */
+export type Context = { web(task: string, domains?: string[]): Promise<Hit[]> };
+
 /** One file per source. To add your own: implement this, then list it in index.ts. */
 export type WebSource = {
   /** Used in plans and probes, e.g. "hackernews". */
@@ -11,7 +15,7 @@ export type WebSource = {
   unit?: string;
   /** Tells the model when this source fits and what a query looks like. */
   guide: string;
-  search(query: string): Promise<Video[]>;
+  search(query: string, ctx: Context): Promise<Video[]>;
   /** Full plain text, one paragraph per line. */
   read(ref: string): Promise<string>;
   url(ref: string): string;
