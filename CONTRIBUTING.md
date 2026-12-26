@@ -23,4 +23,8 @@ Tests use a fake model and fake sources, so they need no key and no network.
 | `src/sources/` | Every other source, one file each |
 | `src/llm.ts` | Model calls, prices, cost tracking |
 | `src/wiki.ts` | Pages and citations |
-| `src/driver.ts` | Input checks and search for an outside driver such as Claude |
+| `src/driver.ts` | Input checks and search for an outside driver: your agent |
+
+## Is a change better?
+
+`bun bench main my-branch` runs two versions on the same topics and budget, and a blind judge scores both. [How it works](bench/README.md).

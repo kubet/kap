@@ -92,8 +92,10 @@ export function enforceCitations(md: string, allowed: Set<number>): string {
   return md.split("\n").map((line) => {
     if (!line.trim() || /^#{1,4} /.test(line)) return line;
     const lead = line.match(/^\s*(?:[-*]|\d+\.)\s+/)?.[0] ?? "";
-    const parts = line.slice(lead.length).match(/.+?(?:[.!?](?:\s*\[c\d+\])*(?=\s|$)|$)/g) ?? [];
-    const ok = parts.map((p) => p.trim()).map((p) => p.replace(/\s*\[c(\d+)\]/g, (m, id) => (allowed.has(Number(id)) ? m : ""))).filter((p) => /\[c\d+\]/.test(p));
+    const text = line.slice(lead.length).replace(/((?:\s*\[c\d+\])+)\*\*(?=\s|$)/g, "**$1"); // bold that closes after the citations would cut them off their sentence
+    const parts = text.match(/.+?(?:[.!?](?:\s*\[c\d+\])*(?=\s|$)|$)/g) ?? [];
+    const ok = parts.map((p) => p.trim()).map((p) => p.replace(/\s*\[c(\d+)\]/g, (m, id) => (allowed.has(Number(id)) ? m : ""))).filter((p) => /\[c\d+\]/.test(p) && /[\p{L}\p{N}]/u.test(p.replace(/\[c\d+\]/g, "")))
+      .map((p) => (p.split("**").length % 2 ? p : p.replaceAll("**", ""))); // half of a bold pair went with a dropped sentence
     return ok.length ? lead + ok.join(" ") : null;
   }).filter((l) => l !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }

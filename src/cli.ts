@@ -16,7 +16,7 @@ import { YouTube } from "./youtube.ts";
 
 const HELP = `kap: digs through sources and keeps a small, sourced wiki
 
-Driven by Claude (it plans and steers, see .claude/skills/kap):
+Driven by your agent (it plans and steers, see AGENTS.md):
   kap task "<seed>" --project "<name>" < plan.json    create a task
   kap step <task>                                     run one round, print what is new
   kap steer <task> < decision.json                    set questions and next probes

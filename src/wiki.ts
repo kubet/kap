@@ -71,6 +71,7 @@ export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolea
   const dir = join(WIKI, ...(run.project ? [slug(run.project)] : []), `${run.id}-${slug(run.title || run.seed)}`);
   mkdirSync(dir, { recursive: true });
   const n = db.query<{ v: number; ch: number }, [number]>("SELECT COUNT(*) v, COUNT(DISTINCT channel) ch FROM video WHERE run_id = ? AND status = 'read'").get(run.id)!;
+  const spent = db.query<{ cost: number }, [number]>("SELECT cost FROM run WHERE id = ?").get(run.id)?.cost ?? run.cost; // writing these pages cost something too
   const files = new Map([["index.md", `# ${run.title || run.seed}
 
 ${overview ? page(overview) : run.brief}
@@ -79,7 +80,7 @@ ${overview ? page(overview) : run.brief}
 
 ${qs.map((q) => { const p = pages.find((x) => x.q.id === q.id); return `- ${p ? `[${q.text}](${p.file})` : `${q.text} _(not answered yet)_`}`; }).join("\n")}
 
-_${claims.length} claims from ${n.v} sources by ${n.ch} channels or authors, ${run.round} rounds, $${run.cost.toFixed(2)}._
+_${claims.length} claims from ${n.v} sources by ${n.ch} channels or authors, ${run.round} round${run.round === 1 ? "" : "s"}, $${spent.toFixed(2)}._
 `], ...pages.map((p) => [p.file, `# ${p.q.text}\n\n${page(p.body)}\n\n[Back](index.md)\n`] as const)]);
   for (const f of readdirSync(dir)) if (/-q\d+\.md$/.test(f) && !files.has(f)) rmSync(join(dir, f));
   for (const [f, body] of files) writeFileSync(join(dir, f), body);

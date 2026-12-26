@@ -24,6 +24,12 @@ test("uncited or falsely cited sentences are removed", () => {
   expect(enforceCitations("## Head\nTrue thing. [c1] Made up. Costs 3.5 dollars [c2].\n- Fake [c9].\n- Real [c2][c9].", new Set([1, 2])))
     .toBe("## Head\nTrue thing. [c1] Costs 3.5 dollars [c2].\n- Real [c2].");
 });
+test("bold around a whole answer keeps its sentence", () => {
+  const ok = new Set([1, 2]);
+  expect(enforceCitations("**A weak starter fails. [c1][c2]**", ok)).toBe("**A weak starter fails.** [c1][c2]");
+  expect(enforceCitations("**Made up. True thing.** [c1]", ok)).toBe("True thing. [c1]");
+  expect(enforceCitations("A **weak** starter fails [c1]. [c2]", ok)).toBe("A **weak** starter fails [c1]. [c2]");
+});
 test("a page keeps only what is proven: takeaways without proof go, at most two moments show", () => {
   const p = (title: string, text: string, show: number | null) => ({ title, text, show });
   expect(compose({ answer: "Yes [c1]. Trust me.", points: [p("It works.", "Because\nof this [c2].", 2), p("Invented", "No proof.", 1), p("Two", "Two [c1].", 1), p("Three", "Three [c1].", 1), p("Four", "Four [c1].", 9)], missing: "The cost." }, new Set([1, 2])))

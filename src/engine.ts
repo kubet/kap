@@ -130,7 +130,7 @@ ${FREE_GUIDE}`,
     return got;
   }
 
-  /** One round without steering: an outside driver (Claude) reads the result and decides what is next. */
+  /** One round without steering: an outside driver (your agent) reads the result and decides what is next. */
   async step(id: number, budget: number) {
     const round = this.run(id).round + 1;
     if (!this.pending(id)) throw new Error("nothing queued: add probes with `kap steer` first");
