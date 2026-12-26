@@ -54,32 +54,22 @@ Claude plans the tasks and steers each round; the cheaper models do the reading.
 
 Video, papers, encyclopedias, forums, code and old books, read by kap itself. Paid web search only fills gaps, at most once per round (`KAP_WEB_SEARCH=0` turns it off). The model uses only what fits the topic. [The full list and the libraries behind it](docs/sources.md). Each source is [one small file](src/sources), and [adding yours](CONTRIBUTING.md) takes three functions.
 
-## Deploy on Platinum
+## Run it on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:0.6.0 --entrypoint "kap open" --wait
-printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
-pt sandbox create --name kap -t kap --secret openai --env OPENAI_API_KEY=injected   # prints the sandbox id
-pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 < /dev/null &'
-pt sandbox open <id> 8080                            # the reader, as a private link; it grows during the dig
+bun add -g @platinum-dev/cli && pt login     # once
+bun kap cloud "why sourdough bread fails"    # sets up your box, digs there, opens the reader
+bun kap pull                                 # copies the research to this machine
 ```
 
-If a source blocks the box, give it a residential address (billed per GiB; try another country if one is refused):
+There is nothing else to set up. Run `bun kap cloud` again to open the reader or update the box to your version.
 
-```sh
-pt sandbox network <id> --residential-proxy gb --residential-bypass api.openai.com
-```
+- **Idle costs almost nothing.** The box sleeps after 10 quiet minutes and then bills only its disk, about $0.11 a month. Opening the link wakes it.
+- **Your keys stay out of the box.** Platinum adds them to requests on the way out.
+- **Blocked pages still open.** Sources see a residential address (`KAP_COUNTRY=de` picks another country when the box is made), and a cloud browser opens for pages that are empty without one. Both are billed by use.
+- **The link is private.** Anyone who has it can read, write pages and ask questions. `pt sandbox unexpose kap 8080` ends it.
 
-Some pages need a real browser. Give the box a key that can only manage browsers, and kap opens one when it has to:
-
-```sh
-printf 'Bearer %s' "$(pt key create --name kap-browser --scope 'browsers:*' -o json | jq -r .token)" | pt secret create kap-browser --allow api.platinum.dev --header authorization
-pt sandbox create --name kap -t kap --secret openai --secret kap-browser --env OPENAI_API_KEY=injected,PT_TOKEN=injected
-```
-
-To read it all on your own machine, copy `/data/kap.db` from the box with `pt sandbox cp` and run `bun kap import <file>`.
-
-The key is added to requests outside the box and never stored in it; `injected` is only a placeholder. Anyone with the reader link can read, write pages and ask questions; `pt sandbox unexpose <id> 8080` ends it. To update, delete the template before building it again: an existing name is kept as it is. The image is rebuilt on every push to `main` and runs on any host.
+The image `ghcr.io/kubet/kap` is rebuilt on every push to `main` and runs on any host.
 
 ## Is a change better?
 

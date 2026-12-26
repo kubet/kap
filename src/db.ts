@@ -36,6 +36,7 @@ CREATE INDEX IF NOT EXISTS evidence_video ON evidence (video_id);`);
   if (!db.query("SELECT 1 FROM pragma_table_info('run') WHERE name = 'project'").get()) db.exec("ALTER TABLE run ADD COLUMN project TEXT NOT NULL DEFAULT ''");
   if (!db.query("SELECT 1 FROM pragma_table_info('video') WHERE name = 'likes'").get()) db.exec("ALTER TABLE video ADD COLUMN likes INTEGER; ALTER TABLE video ADD COLUMN subs INTEGER;");
   if (!db.query("SELECT 1 FROM pragma_table_info('video') WHERE name = 'found'").get()) db.exec("ALTER TABLE video ADD COLUMN found INTEGER");
+  if (!db.query("SELECT 1 FROM pragma_table_info('claim') WHERE name = 'ages'").get()) db.exec("ALTER TABLE claim ADD COLUMN ages INTEGER"); // 1 = can stop being true, 0 = lasting, NULL = not judged yet
   return db;
 }
 

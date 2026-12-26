@@ -61,9 +61,9 @@ ${FREE_GUIDE}`,
     const spent = () => this.run(id).cost - startCost;
     // Writing the wiki comes after reading and must still fit: about 3 cents, or 12% on big budgets.
     const reserve = Math.min(lim.budget / 2, Math.max(0.03, lim.budget * 0.12)), usable = lim.budget - reserve;
-    let empty = 0, reason = "", got: Got | undefined;
+    let empty = 0, reason = "", got: Got | undefined, typical = 0, written = this.size(id);
     while (!reason) {
-      const round = this.run(id).round + 1;
+      const round = this.run(id).round + 1, before = spent();
       this.log(`\nround ${round}`);
       try {
         // Planning the next round is expensive, so it happens only once that round is really going to run.
@@ -75,11 +75,12 @@ ${FREE_GUIDE}`,
         empty = got.read ? 0 : empty + 1;
         this.db.query("UPDATE run SET round = ? WHERE id = ?").run(round, id);
         this.log(`  spent $${spent().toFixed(3)} of $${lim.budget}`);
+        if (got.read) typical = spent() - before;
         if (this.stopping) reason = "stopped by you";
-        else if (usable - spent() < 0.03) reason = "budget reached"; // too little left to plan and read anything useful
+        else if (usable - spent() < Math.max(0.03, typical * 0.7)) reason = "budget reached"; // too little left to plan and read anything useful, going by what the last round cost
         else if (lim.rounds && round - startRound >= lim.rounds) reason = "round limit reached";
         else if (empty >= 2) reason = "no leads left";
-        else await updateWiki(this.db, this.llm, this.run(id), false);
+        else if (this.size(id) >= written * 1.3) { await updateWiki(this.db, this.llm, this.run(id), false); written = this.size(id); } // rewriting pages for a few new claims costs more than finding them
       } catch (e) {
         if (!(e instanceof Blocked)) throw e;
         reason = `YouTube blocked this IP (${e.message}). Wait, or set KAP_PROXIES, then resume`;
@@ -89,6 +90,8 @@ ${FREE_GUIDE}`,
     this.db.query("UPDATE run SET stop_reason = ? WHERE id = ?").run(reason, id);
     return { reason, dir };
   }
+
+  private size(id: number) { return this.db.query<{ n: number }, [number]>("SELECT COUNT(*) n FROM claim WHERE run_id = ?").get(id)!.n; }
 
   /** `ceiling` is the total task cost at which reading must stop. */
   private async gather(id: number, round: number, ceiling: number): Promise<Got> {
@@ -353,7 +356,7 @@ Answer for every n. ${DATA}`,
     const run = this.run(id), qs = questions(this.db, id), claims = claimsOf(this.db, id), byId = new Map(claims.map((c) => [c.id, c]));
     const line = (c: (typeof claims)[number]) => `  [c${c.id}${c.support > 1 ? `, ${c.support} voices` : ""}, ${c.level}${c.newest ? `, ${month(c.newest)}` : ""}, ${isYouTube(c.source) ? short(c.views) : sourceName(c.source)}]${!delta && c.round === run.round ? " NEW" : ""} ${c.text}`;
     const show = (cs: typeof claims) => { // newest first, so a driver always sees what the last round changed
-      const top = cs.filter((c) => !delta || c.round === run.round).sort((a, b) => b.round - a.round || b.support - a.support || b.views - a.views).slice(0, delta ? 10 : 25);
+      const top = cs.filter((c) => !delta || c.round === run.round).sort((a, b) => b.round - a.round || b.weight - a.weight).slice(0, delta ? 10 : 25);
       return [...top.map(line), ...(cs.length > top.length ? [`  (+${cs.length - top.length} more)`] : [])].join("\n");
     };
     const past = this.db.query<{ kind: string; value: string; used: number; claims: number }, [number]>(

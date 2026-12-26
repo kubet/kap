@@ -16,6 +16,7 @@ test("one company saying it in three places is still one voice", () => {
 test("age counts as fast as the topic ages", () => {
   const old = [b({ published: days(730) })];
   expect(w(old, 200)).toBeLessThan(w(old, 7000) * 0.5);
+  expect(w([b({ published: days(730), ages: 0 })], 200)).toBe(w([b()], 200)); // what happened, happened
   expect(w([b({ published: null })])).toBeLessThan(w([b()]));
 });
 

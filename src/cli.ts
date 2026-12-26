@@ -9,6 +9,7 @@ import { clock } from "./text.ts";
 import { isWeb, Sources, WEB } from "./sources/index.ts";
 import { serve } from "./ui.ts";
 import { closeBrowser } from "./browser.ts";
+import { cloud, pull, stayAwake } from "./cloud.ts";
 import { importFrom } from "./import.ts";
 import { updateWiki, WIKI } from "./wiki.ts";
 import { YouTube } from "./youtube.ts";
@@ -27,6 +28,8 @@ On autopilot (OpenAI plans and steers):
   kap dig "<seed>" [--project "<name>"]
   kap resume <task>
 
+  kap cloud ["<seed>"]                                 the same on your own Platinum box: sets it up, digs there, opens the reader
+  kap pull                                            bring what the box found over to this machine
   kap open                                            read it all and write your own pages, in the browser
   kap import <kap.db>                                 bring research over from another kap, such as one on a server
   kap cost [task]                                     what the money went to, by job and model
@@ -61,7 +64,8 @@ async function dig(target: string | number, lim: Limits, project?: string) {
     console.log("\nfinishing this round, then writing the wiki (Ctrl-C again to quit now; progress is saved)");
   });
   console.log(`task ${id}`);
-  const { reason, dir } = await engine.dig(id, lim);
+  const rest = stayAwake();
+  const { reason, dir } = await engine.dig(id, lim).finally(rest);
   console.log(`\nstopped: ${reason}\nwiki: ${dir}/index.md\ntotal cost: $${engine.run(id).cost.toFixed(3)}\ncontinue: bun kap resume ${id}`);
 }
 
@@ -73,7 +77,7 @@ async function main() {
   const taskId = () => (/^\d+$/.test(arg) ? Number(arg) : (() => { throw new Error(`${cmd} needs a task number, see: kap tasks`); })());
   const num = (k: "budget" | "rounds") => { const n = Number(o[k]); if (!(n > 0)) throw new Error(`--${k} must be a positive number`); return n; };
   const lim: Limits = { budget: o.budget ? num("budget") : cmd === "step" ? 0.15 : 0.5, rounds: o.rounds ? num("rounds") : undefined };
-  if (cmd !== "tasks" && cmd !== "open" && cmd !== "cost" && !arg) throw new Error(`"${cmd}" needs an argument\n\n${HELP}`);
+  if (cmd !== "tasks" && cmd !== "open" && cmd !== "cost" && cmd !== "cloud" && cmd !== "pull" && !arg) throw new Error(`"${cmd}" needs an argument\n\n${HELP}`);
   const show = (vs: Awaited<ReturnType<YouTube["search"]>>) => { for (const v of vs) console.log(`${v.id}  ${clock(v.duration).padStart(8)}  ${String(v.views).padStart(10)}  ${v.title} | ${v.channel}`); };
   switch (cmd) {
     case "task": {
@@ -103,6 +107,8 @@ async function main() {
       if (process.stdout.isTTY) try { Bun.spawn([process.platform === "darwin" ? "open" : "xdg-open", url], { stderr: "ignore" }); } catch {} // no browser here: the address is printed
       return;
     }
+    case "cloud": return cloud(arg, lim.budget);
+    case "pull": return console.log((await pull()).join("\n") || "nothing new");
     case "import": {
       const got = importFrom(openDb(), arg);
       return console.log(got.map((r) => `${r.id}  ${r.title}`).join("\n") || "nothing new");
