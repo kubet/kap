@@ -21,7 +21,8 @@ const drop = (full) => svg(full ? "drop full" : "drop", "0 0 12 16", "M6 1.2C7.4
 const LOGO = ["M0 0h40v118l54 -58h50l-62 64l66 82h-49l-44 -57l-15 16v41h-40z", "M144 140a66 66 0 1 0 132 0a66 66 0 1 0 -132 0ZM182 140a28 28 0 1 0 56 0a28 28 0 1 0 -56 0Z", "M242 74h40v132h-40z",
   "M308 140a66 66 0 1 0 132 0a66 66 0 1 0 -132 0ZM346 140a28 28 0 1 0 56 0a28 28 0 1 0 -56 0Z", "M302 74h40v150c0 16 -14 22 -20 38c-6 -16 -20 -22 -20 -38z", "M322 267C327 281 337 287 337 298A15 15 0 0 1 307 298C307 287 317 281 322 267Z"];
 const logo = () => svg("logo", "0 0 440 314", ...LOGO);
-const get = async (p) => { const r = await fetch(own(p)); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "kap is not answering"); return r.json(); };
+let build = "", stale = false; // stale: kap was updated since this page was opened
+const get = async (p) => { const r = await fetch(own(p)), b = r.headers.get("x-kap-build") ?? build; stale ||= build !== "" && b !== build; build ||= b; if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "kap is not answering"); return r.json(); };
 const send = async (method, p, body, more = {}) => {
   const raw = body instanceof Blob, r = await fetch(own(p), { method, headers: { "x-kap": "1", ...(raw ? {} : { "content-type": "application/json" }) }, body: raw ? body : JSON.stringify(body ?? {}), ...more }), v = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(v.error ?? "kap is not answering"), { status: r.status });
@@ -316,8 +317,9 @@ async function redraw() {
   }
   const [, id, q] = location.hash.match(/^#\/(\d+)(?:\/(\d+))?/) ?? [], here = `${id ?? ""}/${q ?? ""}`;
   try {
+    if (stale && !document.querySelector("iframe")) return location.reload();
     const data = await (id ? get(`/api/task/${id}`) : Promise.all([get("/api/tasks"), get("/api/notes")])), now = JSON.stringify(data), same = here === shown, was = shown.match(/^\d+/)?.[0], first = !shown;
-    if (same && (now === stamp || stage?.busy())) return; // nothing new, or a video is playing
+    if (same && (now === stamp || stage?.busy() || document.querySelector(".book iframe"))) return; // nothing new, or a video is playing
     const y = scrollY;
     [shown, stamp] = [here, now]; if (!id) stage = null;
     const swap = async () => { app.replaceChildren(id ? book(data, q ? Number(q) : 0) : shelf(data)); if (id) await stage.ready; mark(id || was); scrollTo(0, same ? y : id ? 0 : shelfY); };

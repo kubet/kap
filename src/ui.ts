@@ -1,5 +1,6 @@
 import { pictures } from "./pictures.ts";
 import type { Database } from "bun:sqlite";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimsOf, conflicts, questions, type Run } from "./db.ts";
 import { ask } from "./ask.ts";
@@ -63,7 +64,9 @@ export function search(db: Database, query: string) {
 }
 
 const dir = join(import.meta.dir, "ui");
-const HEADERS = { "referrer-policy": "strict-origin-when-cross-origin", "x-content-type-options": "nosniff", "cache-control": "no-cache" };
+/** Changes with the reader's code, so that an open page knows when its own is out of date. */
+const BUILD = Bun.hash(["../ui.ts", ...readdirSync(dir).filter((f) => /\.(js|css|html)$/.test(f)).sort()].map((f) => readFileSync(join(dir, f), "utf8")).join("")).toString(36);
+const HEADERS = { "x-kap-build": BUILD, "referrer-policy": "strict-origin-when-cross-origin", "x-content-type-options": "nosniff", "cache-control": "no-cache" };
 
 /** The whole reader as one page: it then works behind any proxy that wants a token on each request. */
 async function page(): Promise<Response> {

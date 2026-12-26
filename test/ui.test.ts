@@ -22,6 +22,12 @@ test("a task comes with its claims and where each was said", async () => {
   expect(t.claims[0].proof[0]).toMatchObject({ by: "Baker", at: "1:15", url: "https://youtu.be/abcdefghijk?t=75", play: { id: "abcdefghijk", t: 75 } });
   expect((await fetch(`${at}/api/task/9`)).status).toBe(404);
 });
+test("nothing changed looks like nothing changed, or an open page would redraw under a playing video", async () => {
+  const look = async () => { const r = await fetch(`${at}/api/task/1`); return [await r.text(), await (await fetch(`${at}/api/tasks`)).text(), r.headers.get("x-kap-build")]; };
+  const first = await look(); await Bun.sleep(30);
+  expect(await look()).toEqual(first);
+  expect(first[2]).toBeTruthy();
+});
 test("serves only its own files, to this machine; other sites cannot write", async () => {
   expect((await fetch(`${at}/`)).status).toBe(200);
   expect((await fetch(`${at}/%2e%2e/db.ts`)).status).toBe(404);

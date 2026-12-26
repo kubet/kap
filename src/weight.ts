@@ -30,8 +30,10 @@ export function weigh(backing: Backing[], halfLife: number, now: number): Weight
   return { weight, level: level(weight), voices: all.length, newest, why };
 }
 
+/** Age is counted in whole days: a weight that changed every millisecond would make every look at the data seem new. */
+const today = () => Math.floor(Date.now() / DAY) * DAY;
 /** Weights of all claims of a run. A claim someone disputes loses by how strong the other side is. */
-export function weights(db: Database, run: number, now = Date.now()): Map<number, Weight> {
+export function weights(db: Database, run: number, now = today()): Map<number, Weight> {
   const half = db.query<{ days: number }, [number]>("SELECT days FROM pace WHERE run_id = ?").get(run)?.days ?? 1500, by = new Map<number, Backing[]>();
   for (const b of db.query<Backing, [number]>(`SELECT e.claim_id, e.video_id, e.channel, c.kind, c.ages, t.basis, t.sells, t.voice, COALESCE(v.views, 0) views,
       CASE WHEN v.age_days IS NULL THEN NULL ELSE COALESCE(v.found, unixepoch(r.created) * 1000) - v.age_days * ${DAY} END published
