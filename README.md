@@ -51,12 +51,12 @@ Claude plans the tasks and steers each round; the cheaper models do the reading.
 
 ## Sources
 
-Video, papers, encyclopedias, forums, code and old books. The open web and X are optional (`KAP_WEB_SEARCH=1`), because their searches cost extra. The model uses only what fits the topic. [The full list and the libraries behind it](docs/sources.md). Each source is [one small file](src/sources), and [adding yours](CONTRIBUTING.md) takes three functions.
+Video, papers, encyclopedias, forums, code and old books, read by kap itself. Paid web search only fills gaps, at most once per round (`KAP_WEB_SEARCH=0` turns it off). The model uses only what fits the topic. [The full list and the libraries behind it](docs/sources.md). Each source is [one small file](src/sources), and [adding yours](CONTRIBUTING.md) takes three functions.
 
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:0.2.3 --entrypoint "kap open" --wait
+pt template build kap --image ghcr.io/kubet/kap:0.2.4 --entrypoint "kap open" --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
 pt sandbox create --name kap -t kap --secret openai --env OPENAI_API_KEY=injected   # prints the sandbox id
 pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 < /dev/null &'

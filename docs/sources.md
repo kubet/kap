@@ -3,8 +3,8 @@
 | Source | How kap reads it |
 |---|---|
 | YouTube (main source) | Search, recommendations and captions through [YouTube.js](https://github.com/LuanRT/YouTube.js), with [yt-dlp](https://github.com/yt-dlp/yt-dlp) as the caption fallback. Uploaded captions first, automatic ones second. |
-| Web | **Off by default**, `KAP_WEB_SEARCH=1` turns it on. OpenAI web search finds the pages (about $0.02 to $0.03 each time, counted in your budget); kap reads them itself. Only addresses the search returned are used, and never private ones. |
-| X | **Off by default**, same switch. The same search, limited to x.com, then [FxTwitter](https://github.com/FxEmbed/FxEmbed) for the text and likes. Search engines know few posts, so expect little. |
+| Web | Used sparingly: at most one search per round, only for a question the free sources left open; `KAP_WEB_SEARCH=0` turns it off. OpenAI web search finds the pages (about $0.02 to $0.03 each time, counted in your budget); kap reads them itself. Only addresses the search returned are used, and never private ones. |
+| X | The same search and limit, limited to x.com, then [FxTwitter](https://github.com/FxEmbed/FxEmbed) for the text and likes. Search engines know few posts, so expect little. |
 | Hacker News | Algolia search API |
 | Wikipedia | MediaWiki API |
 | arXiv | arXiv API |

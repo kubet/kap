@@ -12,19 +12,23 @@ import { web, x } from "./web.ts";
 import { wikipedia } from "./wikipedia.ts";
 
 const ALL: WebSource[] = [web, hackernews, x, wikipedia, arxiv, crossref, github, stackexchange, books];
-/** KAP_SOURCES picks a subset ("wikipedia,arxiv"), or "none" for YouTube only. Paid sources are off unless named there or KAP_WEB_SEARCH=1. */
-const allowed = (process.env.KAP_SOURCES ?? "").split(",").map((s) => s.trim()).filter(Boolean), paid = process.env.KAP_WEB_SEARCH === "1";
+/** KAP_SOURCES picks a subset ("wikipedia,arxiv"), or "none" for YouTube only. KAP_WEB_SEARCH=0 turns the paid ones off. */
+const allowed = (process.env.KAP_SOURCES ?? "").split(",").map((s) => s.trim()).filter(Boolean), paid = process.env.KAP_WEB_SEARCH !== "0";
 for (const n of allowed) if (n !== "none" && !ALL.some((s) => s.name === n)) throw new Error(`KAP_SOURCES: unknown source "${n}", known: ${ALL.map((s) => s.name).join(", ")}`);
-const ON = ALL.filter((s) => (allowed.length ? allowed.includes(s.name) : !s.paid) || (paid && s.paid));
+const ON = ALL.filter((s) => (!allowed.length || allowed.includes(s.name)) && (paid || !s.paid));
 
 export const WEB = ON.map((s) => s.name);
+/** The first plan uses only these; a paid search is for what they leave open. */
+export const FREE = ON.filter((s) => !s.paid).map((s) => s.name);
+export const isPaid = (kind: string) => ON.some((s) => s.name === kind && s.paid);
 export const isWeb = (kind: string) => WEB.includes(kind);
 export const isYouTube = (id: string) => !id.includes(":"); // other ids are prefixed: "hn:123"
 const split = (id: string) => ({ source: ALL.find((s) => s.prefix === id.slice(0, id.indexOf(":"))), ref: id.slice(id.indexOf(":") + 1) });
 export const sourceName = (id: string) => (isYouTube(id) ? "YouTube" : split(id).source?.label ?? "Web");
 export const unit = (id: string) => (isYouTube(id) ? "views" : split(id).source?.unit ?? "");
 
-export const GUIDE = ON.length ? `YouTube is the main source. Other sources are supplements: use one only when it clearly fits the topic, often none.\n${ON.map((s) => `${s.name}: ${s.guide}`).join("\n")}` : "YouTube is the only source.";
+const guide = (list: WebSource[]) => (list.length ? `YouTube is the main source. Other sources are supplements: use one only when it clearly fits the topic, often none.\n${list.map((s) => `${s.name}: ${s.guide}`).join("\n")}` : "YouTube is the only source.");
+export const GUIDE = guide(ON), FREE_GUIDE = guide(ON.filter((s) => !s.paid));
 
 /** Deep link: the second in a video, or the quoted words on a page. */
 export function link(id: string, t: number, quote = ""): string {
@@ -45,7 +49,7 @@ export class Sources {
   async find(kind: string, value: string): Promise<Video[]> {
     if (kind === "search" || kind === "related" || kind === "channel") return this.yt[kind](value);
     const s = ON.find((x) => x.name === kind);
-    if (!s) throw new Error(ALL.some((x) => x.name === kind && x.paid) ? `"${kind}" uses paid web search, which is off: set KAP_WEB_SEARCH=1` : `unknown source "${kind}"`);
+    if (!s) throw new Error(ALL.some((x) => x.name === kind && x.paid) ? `"${kind}" uses paid web search, which is off: remove KAP_WEB_SEARCH=0` : `unknown source "${kind}"`);
     return s.search(value, this.ctx);
   }
   async transcript(id: string): Promise<Transcript> {

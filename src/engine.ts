@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { claimsOf, conflicts, fromBlob, questions, toBlob, type Run } from "./db.ts";
 import { arr, bool, int, nullable, obj, oneOf, str, type LLM } from "./llm.ts";
 import { chunk, clock, dot, locateQuote, numbers, popularity, reach, short, type Segment } from "./text.ts";
-import { GUIDE, isWeb, isYouTube, sourceName, unit, WEB, type Sources } from "./sources/index.ts";
+import { FREE, FREE_GUIDE, GUIDE, isPaid, isWeb, isYouTube, sourceName, unit, WEB, type Sources } from "./sources/index.ts";
 import { updateWiki } from "./wiki.ts";
 import { Blocked, NoTranscript, type Transcript, type Video } from "./youtube.ts";
 
@@ -37,9 +37,9 @@ export class Engine {
       `You plan deep research, mainly from YouTube transcripts. From a seed, write: a short title; a 2-3 sentence brief stating what a sharp reader wants to know; 4-6 specific, answerable, non-overlapping questions; and 5-7 YouTube searches.
 Searches must differ in angle, not wording: practitioners showing real work, expert talks or interviews, post-mortems and failures, critics, hard numbers. Write them the way titles are written (3-7 words).
 other: extra searches in other sources, usually 0-3.
-${GUIDE}`,
+${FREE_GUIDE}`,
       `Seed: ${seed}\nYouTube autocomplete: ${hints.slice(0, 12).join("; ")}`,
-      obj({ title: str, brief: str, questions: arr(str), searches: arr(str), other: arr(obj({ source: oneOf(...(WEB.length ? WEB : ["none"])), query: str })) }), "medium");
+      obj({ title: str, brief: str, questions: arr(str), searches: arr(str), other: arr(obj({ source: oneOf(...(FREE.length ? FREE : ["none"])), query: str })) }), "medium");
     await this.applyPlan(id, p);
   }
 
@@ -379,12 +379,12 @@ questions: update every question. "answered" only when claims from 2+ independen
 new_questions: 0-2, only if findings opened something that matters to the brief and no question covers it. Go deeper, not wider. At most ${MAX_OPEN} may be open.
 probes: as many as the gaps justify. kind "search" (3-7 words, phrased as real titles) or "channel" (value = a listed channel_id). YouTube recommendations are opened automatically. Any other source is also a kind:
 ${GUIDE}
- Use names, tools and terms learned from the claims. Aim at gaps, at claims backed by one channel, and at evidence AGAINST the best supported claims and conflicts. Learn from past yields; never repeat a past search.
+${WEB.some(isPaid) ? ` Paid: ${WEB.filter(isPaid).join(", ")}. At most one such probe, and only for an important question that videos and the free sources already failed to answer. Usually none.\n` : ""} Use names, tools and terms learned from the claims. Aim at gaps, at claims backed by one channel, and at evidence AGAINST the best supported claims and conflicts. Learn from past yields; never repeat a past search.
 stop: true only if remaining gaps are minor or probing no longer pays.`,
       `Round ${round}${got ? `: read ${got.read} videos, ${got.extracted} claims, ${got.fresh} new` : ""}.\n${this.digest(id)}`,
       obj({ questions: arr(obj({ id: int, status: oneOf("open", "answered", "dead"), note: str })), new_questions: arr(str), probes: arr(obj({ kind: oneOf("search", "channel", ...WEB), value: str, why: str })), stop: bool, stop_reason: str }), "medium");
     const listed = new Set(this.channels(id).map((c) => c.channel_id));
-    await this.applyDecision(id, { ...d, new_questions: d.new_questions.slice(0, 2), probes: d.probes.filter((p) => p.kind === "search" || isWeb(p.kind) || listed.has(p.value)) });
+    await this.applyDecision(id, { ...d, new_questions: d.new_questions.slice(0, 2), probes: d.probes.filter((p, i, all) => (isPaid(p.kind) ? i === all.findIndex((o) => isPaid(o.kind)) : p.kind === "search" || isWeb(p.kind) || listed.has(p.value))) });
     return d.stop ? d.stop_reason || "done" : "";
   }
 
