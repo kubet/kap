@@ -56,14 +56,14 @@ Video, the open web, papers, encyclopedias, forums, posts, code and old books. T
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:0.2.0 --wait
+pt template build kap --image ghcr.io/kubet/kap:0.2.1 --entrypoint "kap open" --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
 pt sandbox create --name kap -t kap --secret openai --env OPENAI_API_KEY=injected   # prints the sandbox id
 pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 < /dev/null &'
 pt sandbox open <id> 8080                            # the reader, as a private link; it grows during the dig
 ```
 
-The key is added to requests outside the box and never stored in it; `injected` is only a placeholder. Anyone with the reader link can read, write pages and ask questions; `pt sandbox unexpose <id> 8080` ends it. The image is rebuilt on every push to `main` and runs on any host.
+The key is added to requests outside the box and never stored in it; `injected` is only a placeholder. Anyone with the reader link can read, write pages and ask questions; `pt sandbox unexpose <id> 8080` ends it. To update, delete the template before building it again: an existing name is kept as it is. The image is rebuilt on every push to `main` and runs on any host.
 
 ## Is a change better?
 

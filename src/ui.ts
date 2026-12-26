@@ -50,11 +50,18 @@ export function search(db: Database, query: string) {
 }
 
 const dir = join(import.meta.dir, "ui");
-const HEADERS = {
-  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https:; connect-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  "referrer-policy": "strict-origin-when-cross-origin", "x-content-type-options": "nosniff", "cache-control": "no-cache",
-};
-const FILES = new Set(["index.html", "app.js", "drop.js", "editor.js", "md.js", "style.css", ...["barlow", "barlow-600", "condensed", "serif"].map((f) => `fonts/${f}.woff2`)]);
+const HEADERS = { "referrer-policy": "strict-origin-when-cross-origin", "x-content-type-options": "nosniff", "cache-control": "no-cache" };
+
+/** The whole reader as one page: it then works behind any proxy that wants a token on each request. */
+async function page(): Promise<Response> {
+  const built = await Bun.build({ entrypoints: [join(dir, "app.js")], target: "browser", minify: true });
+  let css = await Bun.file(join(dir, "style.css")).text();
+  for (const [ref, name] of css.matchAll(/url\(\/fonts\/([\w-]+\.woff2)\)/g)) css = css.replace(ref, `url(data:font/woff2;base64,${Buffer.from(await Bun.file(join(dir, "fonts", name!)).arrayBuffer()).toString("base64")})`);
+  const js = (await built.outputs[0]!.text()).replace(/<\/script/gi, "<\\/script"), nonce = crypto.randomUUID();
+  const html = (await Bun.file(join(dir, "index.html")).text()).replace("<style>", () => `<style nonce="${nonce}">${css}`).replace('<script type="module">', () => `<script type="module" nonce="${nonce}">${js}`);
+  return new Response(html, { headers: { ...HEADERS, "content-type": "text/html; charset=utf-8",
+    "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; font-src data:; img-src 'self' data: https:; connect-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
+}
 
 const MAX_IMAGE = 15e6;
 /** Only reachable from this machine unless `hostname` says otherwise. `store` is where pages and pictures are kept. */
@@ -95,16 +102,15 @@ export function serve(db: Database, store: { notes: string; files: string }, por
       if (hostname === "127.0.0.1" && !["127.0.0.1", "localhost"].includes(url.hostname)) return new Response("forbidden", { status: 403 });
       if (req.method !== "GET") return change(req, url.pathname);
       if (url.pathname === "/api/notes") return json(notes(db));
-      const page = url.pathname.match(/^\/api\/note\/(\d+)$/)?.[1];
-      if (page) { const n = note(db, Number(page)); return n ? json(n) : json({ error: "no such page" }, 404); }
+      const own = url.pathname.match(/^\/api\/note\/(\d+)$/)?.[1];
+      if (own) { const n = note(db, Number(own)); return n ? json(n) : json({ error: "no such page" }, 404); }
       const pic = url.pathname.match(/^\/files\/([a-z0-9]+\.(?:png|jpg|gif|webp))$/)?.[1];
       if (pic) { const f = Bun.file(join(store.files, pic)); return (await f.exists()) ? new Response(f, { headers: { ...HEADERS, "cache-control": "max-age=31536000, immutable" } }) : new Response("not found", { status: 404 }); }
       if (url.pathname === "/api/tasks") return json(tasks(db));
       if (url.pathname === "/api/search") return json(search(db, url.searchParams.get("q") ?? ""));
       const id = url.pathname.match(/^\/api\/task\/(\d+)$/)?.[1];
       if (id) { const t = task(db, Number(id)); return t ? json(t) : json({ error: "no such task" }, 404); }
-      const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-      return FILES.has(file) ? new Response(Bun.file(join(dir, file)), { headers: HEADERS }) : new Response("not found", { status: 404 });
+      return url.pathname === "/" ? page() : new Response("not found", { status: 404 });
     },
   });
 }

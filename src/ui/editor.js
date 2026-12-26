@@ -1,4 +1,5 @@
 import { embeddable, parse, write } from "./md.js";
+import { own } from "./net.js";
 
 /** A page you write. The browser does the typing; this keeps the page to a few block kinds, and handles embeds, undo and saving. */
 export function makeEditor(el, { md, onchange, onfiles, onslash }) {
@@ -8,7 +9,7 @@ export function makeEditor(el, { md, onchange, onfiles, onslash }) {
   const figure = (src, alt = "") => {
     const m = embeddable(src);
     return el("figure", { contenteditable: "false", "data-src": src, "data-alt": alt, class: m?.kind ?? "image" },
-      m?.kind === "video" ? el("button", { class: "play", "aria-label": `Play ${alt || "video"}` }, el("img", { src: `https://i.ytimg.com/vi/${m.id}/hqdefault.jpg`, alt: "" })) : el("img", { src: m ? src : "", alt }),
+      m?.kind === "video" ? el("button", { class: "play", "aria-label": `Play ${alt || "video"}` }, el("img", { src: `https://i.ytimg.com/vi/${m.id}/hqdefault.jpg`, alt: "" })) : el("img", { src: m ? own(src) : "", alt }),
       alt && el("figcaption", {}, alt), el("button", { class: "drop-it", "aria-label": "Remove", title: "Remove" }, "\u00d7"));
   };
   const build = (blocks) => {

@@ -1,6 +1,7 @@
 import { makeDrop } from "./drop.js";
 import { makeEditor } from "./editor.js";
 import { write } from "./md.js";
+import { own } from "./net.js";
 
 const $ = (s) => document.querySelector(s), app = $("#app");
 /** Everything shown was written by strangers or models, so it only ever enters the page as text. */
@@ -20,9 +21,9 @@ const drop = (full) => svg(full ? "drop full" : "drop", "0 0 12 16", "M6 1.2C7.4
 const LOGO = ["M0 0h40v118l54 -58h50l-62 64l66 82h-49l-44 -57l-15 16v41h-40z", "M144 140a66 66 0 1 0 132 0a66 66 0 1 0 -132 0ZM182 140a28 28 0 1 0 56 0a28 28 0 1 0 -56 0Z", "M242 74h40v132h-40z",
   "M308 140a66 66 0 1 0 132 0a66 66 0 1 0 -132 0ZM346 140a28 28 0 1 0 56 0a28 28 0 1 0 -56 0Z", "M302 74h40v150c0 16 -14 22 -20 38c-6 -16 -20 -22 -20 -38z", "M322 267C327 281 337 287 337 298A15 15 0 0 1 307 298C307 287 317 281 322 267Z"];
 const logo = () => svg("logo", "0 0 440 314", ...LOGO);
-const get = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "kap is not answering"); return r.json(); };
+const get = async (p) => { const r = await fetch(own(p)); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "kap is not answering"); return r.json(); };
 const send = async (method, p, body, more = {}) => {
-  const raw = body instanceof Blob, r = await fetch(p, { method, headers: { "x-kap": "1", ...(raw ? {} : { "content-type": "application/json" }) }, body: raw ? body : JSON.stringify(body ?? {}), ...more }), v = await r.json().catch(() => ({}));
+  const raw = body instanceof Blob, r = await fetch(own(p), { method, headers: { "x-kap": "1", ...(raw ? {} : { "content-type": "application/json" }) }, body: raw ? body : JSON.stringify(body ?? {}), ...more }), v = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(v.error ?? "kap is not answering"), { status: r.status });
   return v;
 };
@@ -272,13 +273,13 @@ const mark = (id) => { for (const n of document.querySelectorAll(".poster, .stag
 let queue = Promise.resolve();
 const render = () => (queue = queue.then(redraw, redraw));
 async function redraw() {
-  const own = location.hash.match(/^#\/n\/(\d+)/)?.[1];
-  if (own || !/^#\/\d/.test(location.hash)) { steps = null; document.body.classList.remove("one"); }
-  if (own && shown === `n${own}`) return; // never redraw under someone who is typing
-  if (leave && shown !== (own ? `n${own}` : shown[0] === "n" ? "" : shown)) { const f = leave; leave = null; await f(); }
-  if (own) {
-    shown = `n${own}`; stage = null;
-    try { app.replaceChildren(desk(await get(`/api/note/${own}`))); } catch (e) { app.replaceChildren(el("main", { class: "shelf empty" }, el("p", {}, `${e.message}.`), el("a", { href: "#/" }, "Everything"))); }
+  const mine = location.hash.match(/^#\/n\/(\d+)/)?.[1];
+  if (mine || !/^#\/\d/.test(location.hash)) { steps = null; document.body.classList.remove("one"); }
+  if (mine && shown === `n${mine}`) return; // never redraw under someone who is typing
+  if (leave && shown !== (mine ? `n${mine}` : shown[0] === "n" ? "" : shown)) { const f = leave; leave = null; await f(); }
+  if (mine) {
+    shown = `n${mine}`; stage = null;
+    try { app.replaceChildren(desk(await get(`/api/note/${mine}`))); } catch (e) { app.replaceChildren(el("main", { class: "shelf empty" }, el("p", {}, `${e.message}.`), el("a", { href: "#/" }, "Everything"))); }
     return scrollTo(0, 0);
   }
   const [, id, q] = location.hash.match(/^#\/(\d+)(?:\/(\d+))?/) ?? [], here = `${id ?? ""}/${q ?? ""}`;
