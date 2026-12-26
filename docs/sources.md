@@ -3,7 +3,7 @@
 | Source | How kap reads it |
 |---|---|
 | YouTube (main source) | Search, recommendations and captions through [YouTube.js](https://github.com/LuanRT/YouTube.js), with [yt-dlp](https://github.com/yt-dlp/yt-dlp) as the caption fallback. Uploaded captions first, automatic ones second. |
-| Web | Used sparingly: at most one search per round, only for a question the free sources left open; `KAP_WEB_SEARCH=0` turns it off. OpenAI web search finds the pages (about $0.02 to $0.03 each time, counted in your budget); kap reads them itself with [Readability](https://github.com/mozilla/readability), the reader mode of Firefox. Only addresses the search returned are used, and never private ones. |
+| Web | Used sparingly: at most one search per round, only for a question the free sources left open; `KAP_WEB_SEARCH=0` turns it off. OpenAI web search finds the pages (about $0.02 to $0.03 each time, counted in your budget); kap reads them itself with [Readability](https://github.com/mozilla/readability), the reader mode of Firefox. With a [Platinum](https://platinum.dev) key (`PT_TOKEN`, scope `browsers:*`), pages that are empty without a browser are opened in one; kap solves no captchas and accepts a refusal. Only addresses the search returned are used, and never private ones. |
 | X | [FxTwitter](https://github.com/FxEmbed/FxEmbed): the posts and threads of one known person, without an account. X has no free search. |
 | Bluesky | Public API: post search and whole threads |
 | Blogs and news | RSS and Atom feeds of any site, articles read with Readability |

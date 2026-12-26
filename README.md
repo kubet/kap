@@ -56,7 +56,7 @@ Video, papers, encyclopedias, forums, code and old books, read by kap itself. Pa
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:0.4.1 --entrypoint "kap open" --wait
+pt template build kap --image ghcr.io/kubet/kap:0.5.0 --entrypoint "kap open" --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
 pt sandbox create --name kap -t kap --secret openai --env OPENAI_API_KEY=injected   # prints the sandbox id
 pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 < /dev/null &'
@@ -68,6 +68,15 @@ If a source blocks the box, give it a residential address (billed per GiB; try a
 ```sh
 pt sandbox network <id> --residential-proxy gb --residential-bypass api.openai.com
 ```
+
+Some pages need a real browser. Give the box a key that can only manage browsers, and kap opens one when it has to:
+
+```sh
+printf 'Bearer %s' "$(pt key create --name kap-browser --scope 'browsers:*' -o json | jq -r .token)" | pt secret create kap-browser --allow api.platinum.dev --header authorization
+pt sandbox create --name kap -t kap --secret openai --secret kap-browser --env OPENAI_API_KEY=injected,PT_TOKEN=injected
+```
+
+To read it all on your own machine, copy `/data/kap.db` from the box with `pt sandbox cp` and run `bun kap import <file>`.
 
 The key is added to requests outside the box and never stored in it; `injected` is only a placeholder. Anyone with the reader link can read, write pages and ask questions; `pt sandbox unexpose <id> 8080` ends it. To update, delete the template before building it again: an existing name is kept as it is. The image is rebuilt on every push to `main` and runs on any host.
 

@@ -1,3 +1,4 @@
+import { importFrom } from "../src/import.ts";
 import { illustrate } from "../src/look.ts";
 import { beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
@@ -197,4 +198,16 @@ test("a picture is kept only where it fits, once per section, and is looked for 
   await illustrate(db, llm, engine.run(1)); await illustrate(db, llm, engine.run(1));
   expect(looks).toBe(1);
   expect(db.query<{ body: string }, []>("SELECT body FROM page").get()!.body).toBe("A [c1].\n\n## One\n\nX [c1].\n\n!c1@2\n\n## Two\n\nY [c1].\n\n_Not covered: Z._");
+});
+
+test("research moves to another database whole, and a second import replaces the first", async () => {
+  const { db, engine } = start(source()); await engine.dig(1, lim);
+  const file = join(tmpdir(), `kap-import-${process.pid}-${Date.now()}.db`); db.query("VACUUM INTO ?").run(file);
+  const to = start(source()).db; to.exec("INSERT INTO question (run_id, text, emb) VALUES (1, 'other', x'00000000'); INSERT INTO claim (run_id, text, kind, emb, round) VALUES (1, 'mine', 'fact', x'00000000', 1); UPDATE run SET seed = 'my own'");
+  for (let i = 0; i < 2; i++) expect(importFrom(to, file)).toEqual([{ id: 2, title: "T" }]);
+  expect(claimsOf(to, 2).map((c) => [c.text, c.support])).toEqual(claimsOf(db, 1).map((c) => [c.text, c.support]));
+  expect(claimsOf(to, 1).map((c) => c.text)).toEqual(["mine"]);
+  expect(conflicts(to, 2)).toHaveLength(1);
+  const ids = new Set(claimsOf(to, 2).map((c) => c.id)), body = to.query<{ body: string }, []>("SELECT body FROM page WHERE run_id = 2 AND key = 'index'").get()!.body;
+  for (const m of body.matchAll(/\[c(\d+)\]/g)) expect(ids.has(Number(m[1]))).toBe(true);
 });

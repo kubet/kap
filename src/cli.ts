@@ -8,6 +8,8 @@ import { LLM } from "./llm.ts";
 import { clock } from "./text.ts";
 import { isWeb, Sources, WEB } from "./sources/index.ts";
 import { serve } from "./ui.ts";
+import { closeBrowser } from "./browser.ts";
+import { importFrom } from "./import.ts";
 import { updateWiki, WIKI } from "./wiki.ts";
 import { YouTube } from "./youtube.ts";
 
@@ -26,6 +28,7 @@ On autopilot (OpenAI plans and steers):
   kap resume <task>
 
   kap open                                            read it all and write your own pages, in the browser
+  kap import <kap.db>                                 bring research over from another kap, such as one on a server
   kap cost [task]                                     what the money went to, by job and model
   kap tasks                                           list projects and tasks
   kap search "<query>" | related <video> | transcript <video>    raw YouTube
@@ -100,6 +103,10 @@ async function main() {
       if (process.stdout.isTTY) try { Bun.spawn([process.platform === "darwin" ? "open" : "xdg-open", url], { stderr: "ignore" }); } catch {} // no browser here: the address is printed
       return;
     }
+    case "import": {
+      const got = importFrom(openDb(), arg);
+      return console.log(got.map((r) => `${r.id}  ${r.title}`).join("\n") || "nothing new");
+    }
     case "cost": {
       const db = openDb(), id = arg ? taskId() : null;
       const rows = db.query<{ job: string; model: string; usd: number; calls: number }, [number | null]>("SELECT job, model, SUM(usd) usd, SUM(calls) calls FROM spend WHERE run_id = IFNULL(?, run_id) GROUP BY job, model ORDER BY usd DESC").all(id);
@@ -123,4 +130,4 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(`error: ${e.message}`); process.exit(1); });
+main().then(closeBrowser, async (e) => { console.error(`error: ${e.message}`); await closeBrowser(); process.exit(1); });

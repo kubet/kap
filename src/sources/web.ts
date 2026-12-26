@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
+import { hasBrowser, render } from "../browser.ts";
 import { NoTranscript } from "../youtube.ts";
 import { get, htmlToText, item } from "./http.ts";
 import type { WebSource } from "./types.ts";
@@ -38,7 +39,13 @@ export function readable(html: string): string {
   return all.length > 2 * main.length ? all : main;
 }
 export async function article(ref: string): Promise<string> {
-  const text = readable((await page(ref)).text);
+  let text = "", why: unknown;
+  try { text = readable((await page(ref)).text); } catch (e) { why = e; }
+  // Many pages are empty until a browser has run them. The address was checked above and is checked again where the browser ended up.
+  if (text.length < 400 && hasBrowser() && !/not a public|not a text page/.test((why as Error)?.message ?? "")) {
+    try { await publicUrl(ref); const p = await render(ref); await publicUrl(p.url); text = readable(p.text); why = undefined; } catch (e) { why ??= e; }
+  }
+  if (why) throw why;
   if (text.length < 400) throw new NoTranscript("no readable text, or a wall for programs");
   return text;
 }
