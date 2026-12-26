@@ -113,6 +113,7 @@ article { max-width: 640px }
 strong { font-weight: 600 }
 .lead strong, .answer strong { font-weight: 400; color: var(--accent, inherit) } /* the serif has no bold; color carries it */
 .mark { white-space: nowrap; padding: 0 3px 0 6px; color: var(--accent) }
+.why { flex-basis: 100%; font: 500 16.5px/1.3 "Barlow Condensed", "Arial Narrow", sans-serif; color: var(--soft); margin-top: 8px } .why b { font-weight: 500; color: var(--ink); margin: 0 7px 0 8px } .why .drop { color: var(--accent); width: 11px; height: 15px; vertical-align: -2px }
 .mark b, .mark i { font: 500 15px/1 "Barlow Condensed", sans-serif; margin-left: 3px; letter-spacing: 0 }
 .page { --accent: light-dark(var(--ground), oklch(.78 .11 var(--h))) }
 .lead .text { font: 29px/1.24 var(--serif); letter-spacing: -.005em; text-wrap: pretty }

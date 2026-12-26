@@ -26,7 +26,7 @@ export function tasks(db: Database) {
      (SELECT IFNULL(SUM(duration), 0) FROM video WHERE run_id = r.id AND status = 'read' AND id NOT LIKE '%:%') seconds, IFNULL((SELECT body FROM page WHERE run_id = r.id AND key = 'index'), '') answer FROM run r ORDER BY project = '', project, id`).all()
     .map((r) => {
       const cs = claimsOf(db, r.id);
-      return { ...r, answer: opening(r.answer), agreed: cs.filter((c) => c.support > 1).length, top: cs.slice(0, 90).map((c) => c.text) };
+      return { ...r, answer: opening(r.answer), strong: cs.filter((c) => c.level === "strong").length, top: cs.slice(0, 90).map((c) => ({ id: c.id, text: c.text, weight: c.weight })) };
     });
 }
 
@@ -39,7 +39,7 @@ export function task(db: Database, id: number) {
   return {
     run, index: pages.get("index") ?? "", conflicts: conflicts(db, id),
     questions: questions(db, id).map((q) => ({ id: q.id, text: q.text, status: q.status, note: q.note, body: pages.get(`q${q.id}`) ?? "" })),
-    claims: claimsOf(db, id).map((c) => ({ id: c.id, q: c.question_id, text: c.text, support: c.support, proof: citations([proof.get(c.id) ?? []]).map((e) => ({
+    claims: claimsOf(db, id).map((c) => ({ id: c.id, q: c.question_id, text: c.text, support: c.support, weight: c.weight, level: c.level, why: c.why, proof: citations([proof.get(c.id) ?? []]).map((e) => ({
       by: e.channel, title: e.title, quote: e.quote, url: link(e.video_id, e.t, e.quote), at: isYouTube(e.video_id) ? clock(e.t) : "", from: sourceName(e.video_id),
       reach: unit(e.video_id) && e.views ? `${short(e.views)} ${unit(e.video_id)}` : "", play: isYouTube(e.video_id) ? { id: e.video_id, t: e.t } : null })) })),
   };

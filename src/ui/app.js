@@ -57,11 +57,17 @@ function frame(id, n) {
   return img;
 }
 
-/** How solid a sentence is: as solid as the least backed claim in it. */
-const solid = (cs) => {
-  const n = Math.min(...cs.map((c) => c.support)), torn = cs.some((c) => c.disputed);
-  return el("span", { class: "mark", title: torn ? "Sources disagree about this" : n > 1 ? `${n} independent sources say this` : "One source says this" }, drop(n > 1), n > 1 && el("b", {}, n), torn && el("i", {}, "disputed"));
+/** The drop beside a sentence is as full as the sentence is reliable: as its least reliable claim. */
+let drops = 0;
+const level = (w) => {
+  const id = `f${++drops}`, d = "M6 1.2C7.4 5 10.8 7 10.8 10.4A4.8 4.8 0 0 1 1.2 10.4C1.2 7 4.6 5 6 1.2Z", y = 15.2 - 14 * Math.max(0, Math.min(1, w)), n = (tag, at, ...kids) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); e.append(...kids); return e; };
+  return n("svg", { class: "drop", viewBox: "0 0 12 16", "aria-hidden": "true" }, n("clipPath", { id }, n("rect", { x: 0, y, width: 12, height: 16 - y })), n("path", { d, fill: "currentColor", stroke: "none", "clip-path": `url(#${id})` }), n("path", { d }));
 };
+const least = (cs) => cs.reduce((a, b) => (b.weight < a.weight ? b : a));
+const solid = (cs) => { const c = least(cs), torn = cs.some((x) => x.disputed); return el("span", { class: "mark", title: c.why }, level(c.weight), torn && el("i", {}, "disputed")); };
+/** The same in words, for the one fact on screen. */
+const NAMES = { strong: "Strong", fair: "Fair", thin: "Thin" };
+const why = (cs) => { if (!cs.length) return null; const c = least(cs); return el("p", { class: "why" }, level(c.weight), el("b", {}, NAMES[c.level]), c.why.replaceAll(" \u00b7 ", ", ")); };
 
 /** Only the seconds that matter: from just before the words until they have been said. */
 const endOf = (p) => p.play.t + Math.round(Math.max(14, p.quote.split(/\s+/).length / 2.4 + 6));
@@ -78,7 +84,7 @@ function moment(c, n) {
 }
 
 function agreed(t) {
-  const cs = t.claims.filter((c) => c.support > 1 && !c.disputed).slice(0, 6);
+  const cs = t.claims.filter((c) => c.support > 1 && c.level === "strong" && !c.disputed).slice(0, 6);
   return cs.length ? [el("h2", { class: "part" }, "What several sources agree on"), el("div", { class: "agreed" }, cs.map((c) => el("div", { class: "fact", onpointerenter: () => stage.light([c.id]), onpointerleave: () => stage.light([]) },
     el("b", { title: `${c.support} independent sources` }, c.support), el("div", {}, el("p", {}, c.text), el("div", { class: "srcs" }, c.proof.slice(0, 4).map((p) => source(p, c)))))))] : [];
 }
@@ -94,6 +100,7 @@ function para(tag, text, claims, quiet) {
   const all = [...seen.values()], tiles = el("div", { class: "srcs" }, all.slice(0, 3).map(([p, c]) => source(p, c)));
   if (all.length > 3) { const more = el("button", { class: "rest", onclick: () => more.replaceWith(...all.slice(3).map(([p, c]) => source(p, c))) }, `+${all.length - 3}`); tiles.append(more); }
   const still = document.body.classList.contains("one"); // one at a time: the drop already shows this fact
+  if (still && !quiet) tiles.append(why(ids) ?? "");
   return el("div", { class: `para ${tag}`, onpointerenter: () => still || stage.light(ids.map((c) => c.id)), onpointerleave: () => still || stage.light([]) }, out, !quiet && tiles);
 }
 
@@ -130,7 +137,7 @@ function cardsOf(t, q, claims) {
     else out.push({ title: head, text: l.replace(/^(?:[-*]|\d+\.)\s+/, ""), ids: idsIn(l) });
   }
   const told = new Set(out.flatMap((c) => c.ids));
-  if (!q) for (const c of t.claims.filter((c) => c.support > 1 && !c.disputed && !told.has(c.id)).slice(0, 2)) out.push({ title: `${c.support} sources agree`, text: `${c.text} [c${c.id}]`, ids: [c.id] });
+  if (!q) for (const c of t.claims.filter((c) => c.support > 1 && c.level === "strong" && !c.disputed && !told.has(c.id)).slice(0, 2)) out.push({ title: `${c.support} sources agree`, text: `${c.text} [c${c.id}]`, ids: [c.id] });
   const k = t.conflicts.find((k) => { const [a, b] = [claims.get(k.a), claims.get(k.b)]; return a && b && (!q || a.q === q.id || b.q === q.id); });
   if (k) out.push({ title: "Here they disagree", pair: [claims.get(k.a), claims.get(k.b)], ids: [k.a, k.b] });
   return { cards: out, gap };
@@ -241,10 +248,10 @@ const CUTS = ["whole", "solid", "close"];
 function poster(t, i) {
   const c = el("canvas", { "aria-hidden": "true" }), cut = i ? CUTS[(i - 1) % 3] : "close", hours = Math.round(t.seconds / 3600);
   const a = el("a", { href: `#/${t.id}`, class: `poster ${cut}` }, el("div", { class: "says" }, el("h2", {}, t.title || t.seed), t.answer && el("p", {}, t.answer)), el("div", { class: "ink" }, c),
-    el("small", {}, t.claims ? [plural(t.claims, "finding"), plural(t.sources, "source"), hours > 0 && `${plural(hours, "hour")} of video`, t.agreed > 1 && `${t.agreed} confirmed`].filter(Boolean).map((x) => el("span", {}, x)) : "Just started"));
+    el("small", {}, t.claims ? [plural(t.claims, "finding"), plural(t.sources, "source"), hours > 0 && `${plural(hours, "hour")} of video`, t.strong > 0 && `${t.strong} strong`].filter(Boolean).map((x) => el("span", {}, x)) : "Just started"));
   const { two, ground } = paint(a, t.id);
   // The more is known, the finer the text.
-  if (t.top.length) makeDrop(c, t.top.map((text, id) => ({ id, text })), { ink: cut === "solid" ? ground : two, under: cut === "solid" ? two : "", hot: "", max: Math.min(cut === "close" ? 6000 : 2300, 500 + t.claims * (cut === "close" ? 18 : 7)) });
+  if (t.top.length) makeDrop(c, t.top, { ink: cut === "solid" ? ground : two, under: cut === "solid" ? two : "", hot: "", max: Math.min(cut === "close" ? 6000 : 2300, 500 + t.claims * (cut === "close" ? 18 : 7)) });
   return a;
 }
 
@@ -285,7 +292,7 @@ function book(t, qid) {
       md ? prose(md, claims) : mine.length ? mine.map((c) => para("li", `${c.text} [c${c.id}]`, claims)) : el("p", { class: "note" }, "Nothing found yet."), clash(t, claims, q.id),
       next && el("a", { class: "next", href: `#/${t.run.id}/${next.id}` }, el("small", {}, "Next question"), next.text)]
     : [el("h1", {}, name), md ? prose(md, claims) : el("p", { class: "brief" }, t.run.brief), agreed(t), clash(t, claims), el("h2", { class: "part" }, "Go deeper"), toc(t)];
-  const page = el("main", { class: "page" }, crumb, el("article", {}, text, el("footer", {}, el("span", {}, drop(true), "how many independent sources say it"), el("span", {}, drop(false), "one source"))));
+  const page = el("main", { class: "page" }, crumb, el("article", {}, text, el("footer", {}, el("span", {}, level(0.9), "strong"), el("span", {}, level(0.6), "fair"), el("span", {}, level(0.25), "thin"), el("span", {}, "by who says it, how recently, and how many agree independently"))));
   const wrap = el("div", { class: "book" }, stage.node, page);
   paint(wrap, t.run.id);
   return wrap;

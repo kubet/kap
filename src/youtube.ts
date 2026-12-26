@@ -4,7 +4,7 @@ import { limiter, parseAgeDays, parseClock, parseCount, sleep, type Segment } fr
 Log.setLevel(Log.Level.NONE);
 
 export type Video = { id: string; title: string; channel: string; channelId: string; views: number; ageDays: number | null; duration: number; snippet: string };
-export type Transcript = { lang: string; auto: boolean; segments: Segment[] };
+export type Transcript = { lang: string; auto: boolean; segments: Segment[]; published?: number };
 export class NoTranscript extends Error {}
 /** YouTube is refusing this IP. Retrying makes it worse; the run should pause. */
 export class Blocked extends Error {}

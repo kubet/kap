@@ -51,7 +51,7 @@ export async function find(db: Database, llm: LLM, query: string, project?: stri
   const runs = db.query<Run, []>("SELECT * FROM run").all().filter((r) => project === undefined || r.project === project);
   const claims = runs.flatMap((r) => claimsOf(db, r.id).map((c) => ({ task: r.id, c, s: dot(q!, fromBlob(c.emb)) }))).filter((x) => x.s > 0.3).sort((a, b) => b.s - a.s).slice(0, 15).map(({ task, c }) => {
     const e = db.query<{ video_id: string; t: number; channel: string; quote: string }, [number]>("SELECT * FROM evidence WHERE claim_id = ? ORDER BY rowid LIMIT 1").get(c.id)!;
-    return `task ${task} [c${c.id}, ${c.support} ch] ${c.text}\n    ${e.channel}${isYouTube(e.video_id) ? ` ${clock(e.t)}` : ""} ${link(e.video_id, e.t, e.quote)}  "${e.quote}"`;
+    return `task ${task} [c${c.id}, ${c.level}, ${c.why}] ${c.text}\n    ${e.channel}${isYouTube(e.video_id) ? ` ${clock(e.t)}` : ""} ${link(e.video_id, e.t, e.quote)}  "${e.quote}"`;
   });
   const raw = db.query<{ id: string; title: string; channel: string; views: number; t: number; text: string; emb: Uint8Array }, [string]>(
     `SELECT v.id, v.title, v.channel, v.views, p.t, p.text, p.emb FROM passage p JOIN video v ON v.id = p.video_id AND v.status = 'read' WHERE v.run_id IN (SELECT value FROM json_each(?)) GROUP BY p.video_id, p.t`)

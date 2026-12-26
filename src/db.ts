@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { weights, type Weight } from "./weight.ts";
 
 export const DB = process.env.KAP_DB || join(import.meta.dir, "../data/kap.db");
 export function openDb(path = DB) {
@@ -27,11 +28,14 @@ CREATE TABLE IF NOT EXISTS conflict (a INTEGER NOT NULL REFERENCES claim(id), b 
 CREATE TABLE IF NOT EXISTS page (run_id INTEGER NOT NULL REFERENCES run(id), key TEXT NOT NULL, hash TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (run_id, key));
 CREATE TABLE IF NOT EXISTS spend (run_id INTEGER NOT NULL REFERENCES run(id), job TEXT NOT NULL, model TEXT NOT NULL, usd REAL NOT NULL, calls INTEGER NOT NULL, PRIMARY KEY (run_id, job, model));
 CREATE TABLE IF NOT EXISTS looked (run_id INTEGER NOT NULL REFERENCES run(id), key TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (run_id, key));
+CREATE TABLE IF NOT EXISTS trust (run_id INTEGER NOT NULL REFERENCES run(id), video_id TEXT NOT NULL, basis TEXT NOT NULL, sells INTEGER NOT NULL, voice TEXT NOT NULL, PRIMARY KEY (run_id, video_id));
+CREATE TABLE IF NOT EXISTS pace (run_id INTEGER PRIMARY KEY REFERENCES run(id), days INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS note (id INTEGER PRIMARY KEY, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 1, updated INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS claim_run ON claim (run_id);
 CREATE INDEX IF NOT EXISTS evidence_video ON evidence (video_id);`);
   if (!db.query("SELECT 1 FROM pragma_table_info('run') WHERE name = 'project'").get()) db.exec("ALTER TABLE run ADD COLUMN project TEXT NOT NULL DEFAULT ''");
   if (!db.query("SELECT 1 FROM pragma_table_info('video') WHERE name = 'likes'").get()) db.exec("ALTER TABLE video ADD COLUMN likes INTEGER; ALTER TABLE video ADD COLUMN subs INTEGER;");
+  if (!db.query("SELECT 1 FROM pragma_table_info('video') WHERE name = 'found'").get()) db.exec("ALTER TABLE video ADD COLUMN found INTEGER");
   return db;
 }
 
@@ -40,12 +44,17 @@ export const fromBlob = (b: Uint8Array) => new Float32Array(b.slice().buffer);
 
 export type Run = { id: number; project: string; seed: string; title: string; brief: string; status: string; round: number; cost: number; stop_reason: string | null };
 export type Question = { id: number; text: string; status: string; note: string; emb: Uint8Array };
-export type Claim = { id: number; question_id: number | null; text: string; kind: string; emb: Uint8Array; round: number; support: number; views: number; likes: number | null; source: string };
+export type Claim = { id: number; question_id: number | null; text: string; kind: string; emb: Uint8Array; round: number; support: number; views: number; likes: number | null; source: string } & Pick<Weight, "weight" | "level" | "newest" | "why">;
 
-/** Support counts distinct channels, so one creator repeating themselves is still one voice. Views and likes are those of the most watched source (SQLite fills bare columns from the MAX row). */
-export const claimsOf = (db: Database, run: number) => db.query<Claim, [number]>(
-  `SELECT c.*, COUNT(DISTINCT e.channel) support, COALESCE(MAX(v.views), 0) views, v.likes, COALESCE(v.id, '') source FROM claim c LEFT JOIN evidence e ON e.claim_id = c.id LEFT JOIN video v ON v.id = e.video_id AND v.run_id = c.run_id
-   WHERE c.run_id = ? GROUP BY c.id ORDER BY support DESC, views DESC, c.id`).all(run);
+/** Every claim with its weight, heaviest first. Support counts independent voices: one company or creator is one voice, however many channels it uses. Views and likes are those of the most watched source (SQLite fills bare columns from the MAX row). */
+export function claimsOf(db: Database, run: number): Claim[] {
+  const w = weights(db, run);
+  return db.query<Omit<Claim, "support" | "weight" | "level" | "newest" | "why">, [number]>(
+    `SELECT c.*, COALESCE(MAX(v.views), 0) views, v.likes, COALESCE(v.id, '') source FROM claim c LEFT JOIN evidence e ON e.claim_id = c.id LEFT JOIN video v ON v.id = e.video_id AND v.run_id = c.run_id
+     WHERE c.run_id = ? GROUP BY c.id ORDER BY views DESC, c.id`).all(run)
+    .map((c) => { const x = w.get(c.id); return { ...c, support: x?.voices ?? 0, weight: x?.weight ?? 0, level: x?.level ?? "thin", newest: x?.newest ?? null, why: x?.why ?? "" }; })
+    .sort((a, b) => Math.round(20 * b.weight) - Math.round(20 * a.weight) || b.views - a.views || a.id - b.id);
+}
 export const questions = (db: Database, run: number) => db.query<Question, [number]>("SELECT * FROM question WHERE run_id = ? ORDER BY id").all(run);
 export const conflicts = (db: Database, run: number) => db.query<{ a: number; b: number }, [number]>(
   `SELECT k.a, k.b FROM conflict k JOIN claim x ON x.id = k.a WHERE x.run_id = ?`).all(run);

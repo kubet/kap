@@ -6,19 +6,21 @@ import { arr, nullable, obj, str, type LLM } from "./llm.ts";
 import { illustrate } from "./look.ts";
 import { isYouTube, link, sourceName } from "./sources/index.ts";
 import { clock, enforceCitations, reach, slug } from "./text.ts";
+import { appraise, month } from "./weight.ts";
 
 export const WIKI = process.env.KAP_WIKI || join(import.meta.dir, "../wiki");
 const STYLE = `You write for a curious, busy reader who will act on this. Fill these fields:
 answer: the direct answer in 1-2 plain sentences, at most 35 words, specific enough to be useful if nothing else is read. Say something a reader could disagree with; never describe the topic or announce what follows.
 points: 3-6 things worth knowing, most useful first. Each is shown alone on a card, so it must make sense without the others. title: the takeaway itself as a short sentence of at most 9 words ("Let hope win small, local victories"), never a label ("Themes"); it must follow from its text. text: 1-3 short sentences, at most 50 words, that explain why or how and give the most concrete example, number or name the claims contain. If sources conflict, make the conflict a point and say who holds which view. show: the id of one claim whose original moment is worth seeing or hearing, or null; at most 2 per page.
 missing: one short sentence naming what the claims leave unanswered for this reader, or an empty string.
-Every sentence in answer and text must end with the ids of the claims that prove it, like [c12] or [c12][c40]; uncited sentences are deleted automatically. State only what the claims say; never add causes, certainty or advice they do not contain. Merge overlapping claims. Prefer claims backed by more sources, then widely watched ones, but never present popularity as proof. The page shows the source beside each sentence, so do not write "one source says"; when something is an opinion, a personal test or disputed, name who says it. Use everyday words and short sentences. No filler, no hedging phrases. In each answer and text put **double stars** around the one phrase of 2-6 words that matters most; no other Markdown.`;
+Every sentence in answer and text must end with the ids of the claims that prove it, like [c12] or [c12][c40]; uncited sentences are deleted automatically. State only what the claims say; never add causes, certainty or advice they do not contain. Merge overlapping claims. Each claim shows its weight, strong, fair or thin, from who says it, whether they sell it, its date and independent backing. Build the answer and the first points on strong claims. Use a thin claim only if it matters, and then say whose word it is. When claims disagree about something that changes, the newer one is the current state: say what changed and since when. Give the month and year for prices, versions, sizes and anything else that changes. Never write the words strong, fair, thin or weight. The page shows the source beside each sentence, so do not write "one source says"; when something is an opinion, a personal test or disputed, name who says it. Use everyday words and short sentences. No filler, no hedging phrases. In each answer and text put **double stars** around the one phrase of 2-6 words that matters most; no other Markdown.`;
 
 /** Rewrites only pages whose claims changed. Pages are rewritten, never appended to, so they stay short. */
 export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolean): Promise<string> {
+  await appraise(db, llm, run.id).catch((e: Error) => console.error(`  sources not weighed: ${e.message}`));
   const claims = claimsOf(db, run.id), qs = questions(db, run.id), ks = conflicts(db, run.id);
   const who = new Map(db.query<{ id: number; by: string }, [number]>("SELECT c.id, (SELECT channel FROM evidence WHERE claim_id = c.id ORDER BY rowid LIMIT 1) by FROM claim c WHERE c.run_id = ?").all(run.id).map((r) => [r.id, r.by]));
-  const list = (cs: Claim[]) => cs.map((c) => `[c${c.id}] (${who.get(c.id)}${c.support > 1 ? ` and ${c.support - 1} more` : ""}, ${isYouTube(c.source) ? reach(c.views, c.likes) : sourceName(c.source)}, ${c.kind}) ${c.text}`).join("\n");
+  const list = (cs: Claim[]) => cs.map((c) => `[c${c.id}] (${who.get(c.id)}${c.support > 1 ? ` and ${c.support - 1} independent` : ""}, ${c.level}${c.newest ? `, ${month(c.newest)}` : ""}, ${c.kind}) ${c.text}`).join("\n");
   const write = async (key: string, facts: string, prompt: string, allowed: Claim[]) => {
     const hash = Bun.hash(prompt + STYLE + facts).toString(36);
     const old = db.query<{ hash: string; body: string }, [number, string]>("SELECT hash, body FROM page WHERE run_id = ? AND key = ?").get(run.id, key);

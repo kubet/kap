@@ -38,12 +38,22 @@ export function readable(html: string): string {
   const all = [...new Set(lines(body.replace(/<(aside|form|button|noscript|iframe)\b[\s\S]*?<\/\1>/gi, " "), 25))].join("\n");
   return all.length > 2 * main.length ? all : main;
 }
+/** When a page says it was published, in ms. */
+export function published(html: string): number | null {
+  const at = html.match(/<meta\b[^>]*(?:article:published_time|datePublished|date|dc\.date|citation_publication_date)["'][^>]*content=["']([^"']+)/i)?.[1] ?? html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*(?:article:published_time|datePublished)["']/i)?.[1]
+    ?? html.match(/"(?:datePublished|dateModified|uploadDate)"\s*:\s*"([^"]+)"/)?.[1] ?? html.match(/<time\b[^>]*datetime=["']([^"']+)/i)?.[1];
+  const ms = at ? Date.parse(at) : NaN;
+  return ms > Date.UTC(1990, 0) && ms < Date.now() + 86_400_000 ? ms : null;
+}
+/** Filled while reading, collected by whoever asked for the text. */
+export const dates = new Map<string, number>();
 export async function article(ref: string): Promise<string> {
   let text = "", why: unknown;
-  try { text = readable((await page(ref)).text); } catch (e) { why = e; }
+  const read = (html: string) => { const d = published(html); if (d !== null) dates.set(ref, d); return readable(html); };
+  try { text = read((await page(ref)).text); } catch (e) { why = e; }
   // Many pages are empty until a browser has run them. The address was checked above and is checked again where the browser ended up.
   if (text.length < 400 && hasBrowser() && !/not a public|not a text page/.test((why as Error)?.message ?? "")) {
-    try { await publicUrl(ref); const p = await render(ref); await publicUrl(p.url); text = readable(p.text); why = undefined; } catch (e) { why ??= e; }
+    try { await publicUrl(ref); const p = await render(ref); await publicUrl(p.url); text = read(p.text); why = undefined; } catch (e) { why ??= e; }
   }
   if (why) throw why;
   if (text.length < 400) throw new NoTranscript("no readable text, or a wall for programs");

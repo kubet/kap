@@ -26,7 +26,8 @@ Claims with sources, and the disagreements between them. From a real run:
 `kap open` starts a small reader on your machine.
 
 - **One fact per screen.** Space for the next. Each one fills the drop, and a full drop means you are done.
-- **The proof is one click away.** The video plays at the second it was said. The number in a drop is how many independent sources say it.
+- **The proof is one click away.** The video plays at the second it was said. The fuller the drop, the more you can rely on the sentence.
+- **Not every source counts the same.** Each claim is weighed by who says it, whether they sell it, how old it is for a topic that moves this fast, and how many independent voices agree. A company, its founders and its press release are one voice.
 - **Ask.** Press `/`, type a question, hit enter: a short answer from what kap has read, or a plain "not read yet".
 - **Write.** Your own pages, with videos, pictures and claims pulled in with their source. Saved as Markdown in `wiki/notes`.
 
@@ -56,7 +57,7 @@ Video, papers, encyclopedias, forums, code and old books, read by kap itself. Pa
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:0.5.0 --entrypoint "kap open" --wait
+pt template build kap --image ghcr.io/kubet/kap:0.6.0 --entrypoint "kap open" --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
 pt sandbox create --name kap -t kap --secret openai --env OPENAI_API_KEY=injected   # prints the sandbox id
 pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 < /dev/null &'
@@ -86,7 +87,7 @@ The key is added to requests outside the box and never stored in it; `injected` 
 
 ## Good to know
 
-- kap reports what people said, not what is true. Several sources agreeing is a good sign, not proof.
+- kap reports what people said, not what is true. The weight of a claim is a good sign, not proof: a cheap model judges what kind of source each one is.
 - Some sources have no official API and can change or block an IP. [Details](docs/sources.md).
 - The budget is checked between steps, so a run can go a few cents over.
 - `bun kap cost` shows what the money went to, by job and model.

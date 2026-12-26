@@ -8,7 +8,8 @@ const adv = (c) => { let w = widths.get(c); if (w === undefined) { pen.font = SA
 export async function makeDrop(canvas, claims, { ink, hot, under = "", max = 3000, onpoint, onpick }) {
   await document.fonts.load(SANS);
   let words = [], lines = [], lit = new Set(), read = null, frame = 0, scale = 1, size0 = "";
-  const load = (list) => { words = []; let used = 0; for (const c of list) { if (used && used + c.text.length > max) break; used += c.text.length; for (const w of c.text.split(/\s+/)) words.push({ w, id: c.id, a: [...w].reduce((n, ch) => n + adv(ch), 0) }); } };
+  let heavy = new Map(); // how strongly a claim is set: what is reliable stands out, what is thin recedes
+  const load = (list) => { heavy = new Map(list.map((c) => [c.id, c.weight === undefined ? 1 : 0.38 + 0.62 * Math.min(1, c.weight / 0.85) ** 1.3])); words = []; let used = 0; for (const c of list) { if (used && used + c.text.length > max) break; used += c.text.length; for (const w of c.text.split(/\s+/)) words.push({ w, id: c.id, a: [...w].reduce((n, ch) => n + adv(ch), 0) }); } };
   load(claims);
 
   /** `pad` leaves room between the letters and the edge of a filled drop. */
@@ -56,10 +57,10 @@ export async function makeDrop(canvas, claims, { ink, hot, under = "", max = 300
 
   /** All letters are drawn once, off screen. Lighting some up only redraws those. */
   const base = document.createElement("canvas");
-  const letters = (g, d, color, want) => {
+  const letters = (g, d, color, want, faint) => {
     g.font = SANS; g.fillStyle = color;
-    for (const l of lines) for (const c of l.glyphs) if (want(c.id)) { g.setTransform(d * c.s, 0, 0, (d * l.fs) / 100, d * c.x, d * l.y); g.fillText(c.c, 0, 0); }
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (const l of lines) for (const c of l.glyphs) if (want(c.id)) { if (faint) g.globalAlpha = heavy.get(c.id) ?? 1; g.setTransform(d * c.s, 0, 0, (d * l.fs) / 100, d * c.x, d * l.y); g.fillText(c.c, 0, 0); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
   };
   function draw() {
     const g = canvas.getContext("2d");
@@ -77,7 +78,7 @@ export async function makeDrop(canvas, claims, { ink, hot, under = "", max = 300
     if (!words.length) { lines = []; return; }
     let lo = 3, hi = H / 5;
     for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; layout(W, H, m) > 0 ? (hi = m) : (lo = m); }
-    lines = layout(W, H, lo, true); if (under) body(base.getContext("2d"), W, H, d); letters(base.getContext("2d"), d, ink, () => true); draw();
+    lines = layout(W, H, lo, true); if (under) body(base.getContext("2d"), W, H, d); letters(base.getContext("2d"), d, ink, () => true, !under); draw();
   }
 
   const hit = (e) => {

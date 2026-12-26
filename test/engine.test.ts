@@ -99,7 +99,7 @@ test("an outside driver can plan, step and steer; projects get an index", async 
   const engine = new Engine(db, fakeLLM("same", true), source(), () => {});
   await engine.applyPlan(1, parsePlan(JSON.stringify({ title: "T", brief: "B", questions: ["Do verifiers help?"], searches: ["verifier"] })));
   await engine.step(1, 1);
-  expect(engine.digest(1)).toMatch(/\[c\d, 2 ch, 10\]/);
+  expect(engine.digest(1)).toMatch(/\[c\d, 2 voices, fair, \w{3} \d{4}, 10\]/);
   await engine.applyDecision(1, parseDecision('{"questions":[{"id":1,"status":"answered"}],"probes":[{"kind":"search","value":"More"}]}'));
   expect(db.query("SELECT status FROM question").get()).toEqual({ status: "answered" });
   expect(db.query("SELECT value FROM probe WHERE status = 'queued'").all()).toEqual([{ value: "more" }]);

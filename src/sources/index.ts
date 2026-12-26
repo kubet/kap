@@ -11,7 +11,7 @@ import { hackernews } from "./hackernews.ts";
 import { esc } from "./http.ts";
 import { stackexchange } from "./stackexchange.ts";
 import type { Context, WebSource } from "./types.ts";
-import { web } from "./web.ts";
+import { dates, web } from "./web.ts";
 import { wikidata } from "./wikidata.ts";
 import { wikipedia } from "./wikipedia.ts";
 import { x } from "./x.ts";
@@ -63,6 +63,6 @@ export class Sources {
     if (!source) throw new Error(`unknown source for "${id}"`);
     const segments = paragraphs(await source.read(ref));
     if (!segments.length) throw new NoTranscript("no readable text");
-    return { lang: "en", auto: false, segments };
+    return { lang: "en", auto: false, segments, published: dates.get(ref) };
   }
 }

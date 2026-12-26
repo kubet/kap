@@ -3,6 +3,7 @@ import { claimsOf, conflicts, fromBlob, questions, toBlob, type Run } from "./db
 import { arr, bool, int, nullable, obj, oneOf, str, type LLM } from "./llm.ts";
 import { chunk, clock, dot, locateQuote, numbers, popularity, reach, short, type Segment } from "./text.ts";
 import { FREE, FREE_GUIDE, GUIDE, isPaid, isWeb, isYouTube, sourceName, unit, WEB, type Sources } from "./sources/index.ts";
+import { appraise, month, pace } from "./weight.ts";
 import { updateWiki } from "./wiki.ts";
 import { Blocked, NoTranscript, type Transcript, type Video } from "./youtube.ts";
 
@@ -99,6 +100,7 @@ ${FREE_GUIDE}`,
       if (!(await this.choose(id, round, wave, left())) || this.stopping || left() <= 0) break;
     }
     const got = await this.read(id, round, () => this.stopping || left() <= 0);
+    if (got.read) await appraise(this.db, this.llm, id);
     if (got.read && !this.stopping) await this.crossCheck(id, round, left());
     return got;
   }
@@ -143,11 +145,11 @@ ${FREE_GUIDE}`,
     const targets = questions(this.db, id).filter((q) => q.status === "open").map((q) => fromBlob(q.emb));
     if (fresh.length) {
       const [brief, ...embs] = await this.llm.embed([this.run(id).brief, ...fresh.map(({ v }) => `${v.title}\n${v.snippet}`)]);
-      const add = this.db.query(`INSERT OR IGNORE INTO video (run_id, id, title, channel, channel_id, views, age_days, duration, snippet, probe_id, sim, status, note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+      const add = this.db.query(`INSERT OR IGNORE INTO video (run_id, id, title, channel, channel_id, views, age_days, duration, snippet, probe_id, sim, status, note, found) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
       this.db.transaction(() => fresh.forEach(({ v, probe }, i) => {
         const sim = Math.max(...[brief!, ...targets].map((t) => dot(t, embs[i]!)));
         const no = sim < MIN_SIM ? "off topic" : "";
-        add.run(id, v.id, v.title, v.channel, v.channelId, v.views, v.ageDays, v.duration, v.snippet, probe, sim, no ? "rejected" : "seen", no);
+        add.run(id, v.id, v.title, v.channel, v.channelId, v.views, v.ageDays, v.duration, v.snippet, probe, sim, no ? "rejected" : "seen", no, Date.now());
       }))();
     }
     // A blocked search is lost work, so surface it only after saving what did arrive.
@@ -192,14 +194,16 @@ ${FREE_GUIDE}`,
   private async choose(id: number, round: number, wave: number, left: number): Promise<boolean> {
     const list = this.candidates(id).slice(0, 60);
     if (!list.length) return false;
-    const goals = this.goals(id), price = (v: Row) => 0.004 + 0.001 * Math.min(MAX_CHUNKS, Math.ceil(v.duration / 720));
+    const half = await pace(this.db, this.llm, id), goals = this.goals(id), price = (v: Row) => 0.004 + 0.001 * Math.min(MAX_CHUNKS, Math.ceil(v.duration / 720));
     const have = this.db.query<{ channel: string; n: number }, [number]>("SELECT channel, COUNT(*) n FROM video WHERE run_id = ? AND status = 'read' GROUP BY channel ORDER BY n DESC LIMIT 25").all(id);
     const d = await this.llm.json<{ min_views: number; expand: number[]; read: number[]; why: string }>("write:choose what to read",
       `You choose what a YouTube research engine reads next. You decide how many: there is no quota, only the budget.
 Views matter most among relevant videos: they show what people found worth watching. A high like rate, or many more views than the channel has subscribers, is a further good sign. When two videos could fill the same need, always take the more watched one. A barely watched video is almost always slop: skip it, however well its title fits, unless it is a primary source (the actual maker, expert or company speaking) that no better-watched video on the list covers. Only days-old videos get some slack. Never spend on long videos hardly anyone watched. Reading fewer videos is fine. Weigh length against price.
 min_views: the fewest views a YouTube video on this topic needs to be worth reading, judging by what good videos on the list get. Everything below it is dropped automatically, so set it where slop starts: high for popular topics, low only for truly niche ones.
 YouTube is the main source. Take other sources for what videos do not give: background facts, papers, first-hand discussion, original texts.
-Spread over independent channels, so claims can be confirmed or disputed by someone else, and cover every open question and search goal.
+Dates matter as much as the topic changes: here a statement loses half its worth in about ${half > 700 ? `${Math.round(half / 365)} years` : `${half} days`}. Between two that fill the same need, weigh that against views.
+Who speaks matters: the maker or authority itself, a study, an expert or someone who did it beats someone retelling it. One company is one voice, however many sites and channels it has.
+Spread over independent voices, so claims can be confirmed or disputed by someone else, and cover every open question and search goal.
 expand: videos whose YouTube recommendations are worth opening before reading. Recommendations lead to related work that searches miss, so use them while they still turn up new good videos; leave empty when the list is good enough.
 read: your current reading list, best first. If you expand, you will choose again with more videos on the list. Stay within the budget, and leave part of it for cross-checking claims.
 why: one short sentence. ${DATA}`,
@@ -255,6 +259,7 @@ ${list.map((v, n) => `${n}. ${v.title} | ${v.channel}${v.subs ? ` (${short(v.sub
     const hit = this.db.query<{ lang: string; auto: number; segments: string }, [string]>("SELECT * FROM transcript WHERE video_id = ?").get(id);
     if (hit) return { lang: hit.lang, auto: !!hit.auto, segments: JSON.parse(hit.segments) };
     const t = await this.yt.transcript(id);
+    if (t.published) this.db.query("UPDATE video SET age_days = (COALESCE(found, ?1) - ?2) / 86400000.0 WHERE id = ?3 AND age_days IS NULL").run(Date.now(), t.published, id);
     this.db.query("INSERT OR REPLACE INTO transcript VALUES (?, ?, ?, ?)").run(id, t.lang, t.auto ? 1 : 0, JSON.stringify(t.segments));
     return t;
   }
@@ -346,7 +351,7 @@ Answer for every n. ${DATA}`,
   /** Everything a driver needs to decide the next move. With `delta`, only claims from the last round, to keep the driver's context small. */
   digest(id: number, delta = false): string {
     const run = this.run(id), qs = questions(this.db, id), claims = claimsOf(this.db, id), byId = new Map(claims.map((c) => [c.id, c]));
-    const line = (c: (typeof claims)[number]) => `  [c${c.id}${c.support > 1 ? `, ${c.support} ch` : ""}, ${isYouTube(c.source) ? short(c.views) : sourceName(c.source)}]${!delta && c.round === run.round ? " NEW" : ""} ${c.text}`;
+    const line = (c: (typeof claims)[number]) => `  [c${c.id}${c.support > 1 ? `, ${c.support} voices` : ""}, ${c.level}${c.newest ? `, ${month(c.newest)}` : ""}, ${isYouTube(c.source) ? short(c.views) : sourceName(c.source)}]${!delta && c.round === run.round ? " NEW" : ""} ${c.text}`;
     const show = (cs: typeof claims) => { // newest first, so a driver always sees what the last round changed
       const top = cs.filter((c) => !delta || c.round === run.round).sort((a, b) => b.round - a.round || b.support - a.support || b.views - a.views).slice(0, delta ? 10 : 25);
       return [...top.map(line), ...(cs.length > top.length ? [`  (+${cs.length - top.length} more)`] : [])].join("\n");
@@ -354,7 +359,7 @@ Answer for every n. ${DATA}`,
     const past = this.db.query<{ kind: string; value: string; used: number; claims: number }, [number]>(
       `SELECT p.kind, p.value, COUNT(v.id) used, COALESCE(SUM(v.new_claims), 0) claims FROM probe p LEFT JOIN video v ON v.probe_id = p.id AND v.run_id = p.run_id AND v.status = 'read' WHERE p.run_id = ? AND p.status != 'queued' GROUP BY p.id ORDER BY p.id DESC LIMIT ${delta ? 10 : 40}`).all(id);
     const rounds = this.db.query<{ round: number; n: number; fresh: number }, [number]>("SELECT round, COUNT(*) n, SUM(new_claims) fresh FROM video WHERE run_id = ? AND status = 'read' GROUP BY round ORDER BY round").all(id);
-    return `${delta ? "" : `Seed: ${run.seed}\nBrief: ${run.brief}\n`}[claim id, channels if more than one, views of its most watched video or name of the other source]\nNew points per round: ${rounds.map((r) => `r${r.round}: ${r.fresh} from ${r.n} videos`).join(", ") || "none yet"}
+    return `${delta ? "" : `Seed: ${run.seed}\nBrief: ${run.brief}\n`}[claim id, independent voices if more than one, how much it can be relied on, newest date, views of its most watched video or name of the other source]\nNew points per round: ${rounds.map((r) => `r${r.round}: ${r.fresh} from ${r.n} videos`).join(", ") || "none yet"}
 
 ${qs.map((q) => `Q${q.id} (${q.status}) ${q.text}\n${show(claims.filter((c) => c.question_id === q.id))}`).join("\n\n")}
 
@@ -375,11 +380,11 @@ Past probes (videos read, new points gained):\n${past.map((p) => `  ${p.kind} "$
   private async steer(id: number, round: number, left: number, got?: Got): Promise<string> {
     const d = await this.llm.json<Decision & { stop: boolean; stop_reason: string }>("think:decide next steps",
       `You steer a research engine that digs through YouTube. Decide what to probe next.
-questions: update every question. "answered" only when claims from 2+ independent channels agree, or a primary source settles it; "dead" if YouTube clearly cannot answer it; otherwise "open". note: what is known and what exactly is missing, one sentence.
+questions: update every question. "answered" only when strong claims answer it: independent voices agree, or a primary source settles it. Thin claims alone never do; "dead" if YouTube clearly cannot answer it; otherwise "open". note: what is known and what exactly is missing, one sentence.
 new_questions: how research gets deep. For what is now answered, ask what a specialist would ask next: the mechanism behind it, exact numbers and conditions, exceptions and failures, who disagrees and on what evidence, what the original document or person says. Each must build on something found and still serve the brief; never a wider topic or a rewording of an existing question. 0-4, fewer when little budget is left. At most ${MAX_OPEN} may be open.
 probes: as many as the gaps justify. kind "search" (3-7 words, phrased as real titles) or "channel" (value = a listed channel_id). YouTube recommendations are opened automatically. Any other source is also a kind:
 ${GUIDE}
-${WEB.some(isPaid) ? ` Paid: ${WEB.filter(isPaid).join(", ")}. At most one such probe, and only for an important question that videos and the free sources already failed to answer. Usually none.\n` : ""} Use names, tools and terms learned from the claims. Aim at gaps, at claims backed by one channel, and at evidence AGAINST the best supported claims and conflicts. Learn from past yields; never repeat a past search.
+${WEB.some(isPaid) ? ` Paid: ${WEB.filter(isPaid).join(", ")}. At most one such probe, and only for an important question that videos and the free sources already failed to answer. Usually none.\n` : ""} Use names, tools and terms learned from the claims. Aim at gaps, at thin claims that matter (look for the original document, someone who tried it, or newer evidence), and at evidence AGAINST the best supported claims and conflicts. Learn from past yields; never repeat a past search.
 stop: the budget is there to go deep. While it lasts, answering the first questions is no reason to stop: ask the next, harder ones. True only if recent rounds brought almost nothing new and no deeper question is worth its price.`,
       `Round ${round}${got ? `: read ${got.read} videos, ${got.extracted} claims, ${got.fresh} new` : ""}. Budget left for research: $${left.toFixed(2)}; a round usually costs $0.05 to $0.10.\n${this.digest(id)}`,
       obj({ questions: arr(obj({ id: int, status: oneOf("open", "answered", "dead"), note: str })), new_questions: arr(str), probes: arr(obj({ kind: oneOf("search", "channel", ...WEB), value: str, why: str })), stop: bool, stop_reason: str }), "medium");
