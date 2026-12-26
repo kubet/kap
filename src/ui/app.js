@@ -46,9 +46,15 @@ let stage; // the left side of the open book: a drop, or the video or passage be
 /** The people behind a paragraph. Opening one puts the moment itself on the left side. */
 function source(p, c) {
   const b = el("button", { class: "src", title: p.quote, onclick: () => stage.show(p, c, b) },
-    p.play ? el("img", { src: `https://i.ytimg.com/vi/${encodeURIComponent(p.play.id)}/mqdefault.jpg`, alt: "", loading: "lazy", width: 64, height: 36 }) : el("i", {}, p.from[0]),
     el("span", {}, el("b", {}, p.by || p.from), el("small", {}, p.at || p.from)));
   return b;
+}
+
+/** A plain frame of the video. kap looked at it and found that it shows what the text says. */
+function frame(id, n) {
+  const at = (size) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/${size}${n}.jpg`, img = el("img", { src: at("maxres"), alt: "", loading: "lazy" });
+  img.addEventListener("error", () => { img.src = at("hq"); }, { once: true });
+  return img;
 }
 
 /** How solid a sentence is: as solid as the least backed claim in it. */
@@ -57,12 +63,18 @@ const solid = (cs) => {
   return el("span", { class: "mark", title: torn ? "Sources disagree about this" : n > 1 ? `${n} independent sources say this` : "One source says this" }, drop(n > 1), n > 1 && el("b", {}, n), torn && el("i", {}, "disputed"));
 };
 
+/** Only the seconds that matter: from just before the words until they have been said. */
+const endOf = (p) => p.play.t + Math.round(Math.max(14, p.quote.split(/\s+/).length / 2.4 + 6));
+const player = (p, clip) => el("iframe", { src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(p.play.id)}?start=${Math.max(0, p.play.t - 2)}${clip ? `&end=${endOf(p)}` : ""}&autoplay=1&rel=0&playsinline=1`, title: p.title || p.by, allow: "autoplay; encrypted-media; fullscreen; picture-in-picture" });
+
 /** The original moment, in the words of whoever said it. */
-function moment(c) {
+function moment(c, n) {
   const p = c?.proof[0]; if (!p) return [];
-  const b = el("button", { class: `scene${p.play ? "" : " flat"}`, onclick: () => stage.show(p, c, b) }, p.play && el("span", { class: "still" }, el("img", { src: `https://i.ytimg.com/vi/${encodeURIComponent(p.play.id)}/mqdefault.jpg`, alt: "", loading: "lazy" })),
-    el("span", {}, el("q", {}, p.quote), el("small", {}, [p.by, p.at || p.from].filter(Boolean).join(" "))));
-  return b;
+  const said = el("span", {}, el("q", {}, p.quote), el("small", {}, [p.by, p.at || p.from].filter(Boolean).join(" ")));
+  if (!p.play || !n) { const b = el("button", { class: "scene flat", onclick: () => stage.show(p, c, b) }, said); return b; }
+  // A picture plays where it is, so the page keeps its place.
+  const still = el("button", { class: "still", "aria-label": `Play the moment: ${p.quote}`, onclick: () => { stage.close(); still.replaceWith(player(p, true)); } }, frame(p.play.id, n));
+  return el("div", { class: "scene" }, still, said);
 }
 
 function agreed(t) {
@@ -86,8 +98,8 @@ function para(tag, text, claims, quiet) {
 }
 
 const prose = (md, claims) => md.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l, i) => {
-  const show = l.match(/^!c(\d+)$/), gap = l.match(/^_Not covered: (.*)_$/);
-  if (show) return moment(claims.get(Number(show[1])));
+  const show = l.match(/^!c(\d+)(?:@(\d))?$/), gap = l.match(/^_Not covered: (.*)_$/);
+  if (show) return moment(claims.get(Number(show[1])), show[2]);
   if (gap) return el("p", { class: "gap" }, el("b", {}, "Still not known"), gap[1]);
   if (!i && !/^[#*-]/.test(l)) return para("lead", l, claims);
   const h = l.match(/^#{1,6}\s+(.*)/), b = l.match(/^(?:[-*]|\d+\.)\s+(.*)/);
@@ -113,8 +125,8 @@ const place = (t, q) => `kap ${t.run.id}/${q?.id ?? ""}`;
 function cardsOf(t, q, claims) {
   const out = []; let head = "", gap = "";
   for (const l of (q ? q.body : t.index).split(/\n+/).map((x) => x.trim()).filter(Boolean)) {
-    const h = l.match(/^#{1,6}\s+(.*)/), show = l.match(/^!c(\d+)$/), g = l.match(/^_Not covered: (.*)_$/);
-    if (h) head = h[1].replace(/\s*\[c\d+\]/g, ""); else if (g) gap = g[1]; else if (show) { if (out.length) out.at(-1).show = claims.get(Number(show[1])); }
+    const h = l.match(/^#{1,6}\s+(.*)/), show = l.match(/^!c(\d+)(?:@(\d))?$/), g = l.match(/^_Not covered: (.*)_$/);
+    if (h) head = h[1].replace(/\s*\[c\d+\]/g, ""); else if (g) gap = g[1]; else if (show) { if (out.length) Object.assign(out.at(-1), { show: claims.get(Number(show[1])), pic: show[2] }); }
     else out.push({ title: head, text: l.replace(/^(?:[-*]|\d+\.)\s+/, ""), ids: idsIn(l) });
   }
   const told = new Set(out.flatMap((c) => c.ids));
@@ -130,7 +142,7 @@ function deck(t, q, claims, { cards, gap }, next) {
   const spot = el("div", { class: "spot", "aria-live": "polite" }), bar = el("div", { class: "steps" });
   const left = () => { const n = words.slice(i).reduce((a, b) => a + b, 0); return i >= cards.length ? `All ${cards.length} read` : `${i + 1} of ${cards.length}, ${n > 260 ? `about ${Math.round(n / 200)} min left` : "under a minute left"}`; };
   const face = (c) => (c.pair ? [el("h2", {}, c.title), c.pair.map((p, n) => [n ? el("small", { class: "but" }, "but") : null, el("p", { class: "side" }, p.text), el("div", { class: "srcs" }, p.proof.slice(0, 1).map((s) => source(s, p)))])]
-    : [c.title && el("h2", {}, c.title), para(c.title ? "p" : "lead", c.text, claims, !!c.show), c.show && moment(c.show)]);
+    : [c.pic ? moment(c.show, c.pic) : null, c.title && el("h2", {}, c.title), para(c.title ? "p" : "lead", c.text, claims), c.show && !c.pic && moment(c.show)]);
   const last = () => [el("h2", {}, "That is the whole drop."), gap && el("p", { class: "gap" }, el("b", {}, "Still not known"), gap), q ? next && el("a", { class: "next", href: `#/${t.run.id}/${next.id}` }, el("small", {}, "Next question"), next.text) : [el("p", { class: "gap" }, "Pick what to open next."), toc(t)]];
   const show = (dir) => {
     stage.close(); top = Math.max(top, i); store.set(key, { at: i, top, done: was?.done || top >= cards.length });
@@ -158,9 +170,9 @@ function makeStage(t, order, claims, resting) {
   const show = (p, c, from) => {
     if (from && from === opened) return close();
     close(); opened = from ?? null; from?.classList.add("on"); node.classList.add("playing");
-    const play = p.play && el("iframe", { src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(p.play.id)}?start=${p.play.t}&autoplay=1&rel=0`, title: p.title || p.by, allow: "autoplay; encrypted-media; fullscreen; picture-in-picture" });
+    let play = p.play && player(p, true);
     body.replaceChildren(el("div", { class: "moment" }, play, el("blockquote", {}, `\u201c${p.quote}\u201d`), el("p", {}, [p.by, p.title, p.reach || (!p.play && p.from)].filter(Boolean).join(", ")),
-      el("div", { class: "acts" }, el("a", { href: p.url, target: "_blank", rel: "noreferrer" }, p.play ? "Open the video" : "Open the page"), el("button", { onclick: (e) => keep(e.target, c, p) }, "Add to my page"), el("button", { onclick: close }, "Close"))));
+      el("div", { class: "acts" }, el("a", { href: p.url, target: "_blank", rel: "noreferrer" }, p.play ? "Open the video" : "Open the page"), p.play && el("button", { onclick: (e) => { const on = player(p, false); play.replaceWith(on); play = on; e.target.remove(); } }, "Keep watching"), el("button", { onclick: (e) => keep(e.target, c, p) }, "Add to my page"), el("button", { onclick: close }, "Close"))));
     said.replaceChildren();
   };
   let d; const ready = makeDrop(canvas, order, { ink, hot, onpoint: caption, onpick: (id) => { const c = claims.get(id); if (c?.proof[0]) show(c.proof[0], c); } }).then((x) => (d = x));
@@ -169,7 +181,7 @@ function makeStage(t, order, claims, resting) {
 }
 
 /** A claim as it lands on a page: the sentence with its source, and the moment itself when it is a video. */
-const pulled = (text, p) => [{ type: "p", runs: [{ t: `${text} ` }, { t: [p.by, p.at].filter(Boolean).join(" ") || "source", href: p.url }] }, ...(p.at ? [{ type: "embed", src: p.url, alt: p.title }] : [])];
+const pulled = (text, p) => [{ type: "p", runs: [{ t: `${text} ` }, { t: [p.by, p.at].filter(Boolean).join(" ") || "source", href: p.url }] }, ...(p.at ? [{ type: "embed", src: `${p.url}${p.play ? `&end=${endOf(p)}` : ""}`, alt: p.title }] : [])];
 /** Goes to the page you wrote on last. */
 async function keep(button, c, p) {
   try {

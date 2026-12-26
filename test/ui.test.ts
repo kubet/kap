@@ -60,6 +60,7 @@ test("what is written survives Markdown and back", () => {
 });
 test("knows what can be shown in place", () => {
   expect(embeddable("https://www.youtube.com/watch?list=x&v=abcdefghijk&t=1m5s")).toEqual({ kind: "video", id: "abcdefghijk", t: 65 });
+  expect(embeddable("https://youtu.be/abcdefghijk?t=65&end=84")).toEqual({ kind: "video", id: "abcdefghijk", t: 65, end: 84 });
   expect(embeddable("https://a.example/cat.png?w=2")).toEqual({ kind: "image" });
   for (const no of ["https://a.example/", "javascript:alert(1)//.png", "http://a.example/x.png"]) expect(embeddable(no)).toBeNull();
 });
@@ -67,4 +68,10 @@ test("knows what can be shown in place", () => {
 test("pages are only fetched from the public internet", async () => {
   for (const u of ["http://127.0.0.1/", "http://localhost/", "http://[::1]/", "http://169.254.169.254/latest", "http://10.0.0.1/", "http://[::ffff:127.0.0.1]/", "http://2130706433/", "ftp://example.com/", "http://8.8.8.8:22/"]) await expect(publicUrl(u)).rejects.toThrow();
   expect((await publicUrl("http://8.8.8.8/")).hostname).toBe("8.8.8.8");
+});
+
+test("a picture remembers that it stands beside the text", () => {
+  const md = '![Rye, A. Baker (CC BY 2.0)](https://a.example/rye.jpg "side")';
+  expect(parse(md)).toEqual([{ type: "embed", alt: "Rye, A. Baker (CC BY 2.0)", src: "https://a.example/rye.jpg", side: true }]);
+  expect(write(parse(md))).toBe(md);
 });

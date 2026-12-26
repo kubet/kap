@@ -19,7 +19,7 @@
 
 The model picks sources per topic, so a mystery story never searches GitHub. `KAP_SOURCES` limits which ones it may use. No source needs a key of its own.
 
-Left out on purpose: scraping X with a logged-in account, as Twikit and Twscrape do (it gets accounts banned), DuckDuckGo (it answers programs with a captcha), and Common Crawl (it has no search). Pictures are shown from their source, never collected; the editor finds openly licensed ones, with credit, through [Openverse](https://github.com/WordPress/openverse).
+Left out on purpose: scraping X with a logged-in account, as Twikit and Twscrape do (it gets accounts banned), DuckDuckGo (it answers programs with a captcha), and Common Crawl (it has no search). Pictures on a page are plain video frames that a cheap model looked at and found to show what the text says; a click plays only that moment. They are shown from their source, never collected; the editor finds openly licensed ones, with credit, through [Openverse](https://github.com/WordPress/openverse).
 
 YouTube has no official way to do this. kap uses unofficial endpoints, which can change or block an IP; `KAP_PROXIES` takes a list of proxies. On Platinum, use the residential proxy of the box instead (see the README).
 

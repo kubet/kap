@@ -87,8 +87,9 @@ article { max-width: 640px }
 .card h2 { font-size: clamp(42px, 4.2vw, 64px); line-height: .98; letter-spacing: -.018em; margin: 0 0 22px }
 .card .para { margin: 0 } .card .para .text { font-size: 21px; line-height: 1.5 }
 .card .lead .text { font: clamp(36px, 3.4vw, 50px)/1.08 var(--serif); letter-spacing: -.014em }
-.card .srcs { margin-top: 22px } .card .src img { filter: none; opacity: 1 }
-.card .scene { margin: 30px 0 0 }
+.card .srcs { margin-top: 20px }
+/* one idea, one picture: it opens the card and gives way when the window is low */
+.card .scene:not(.flat) { margin: 0 0 30px } .card .scene:not(.flat) > span:last-child { display: none } .card .scene.flat { margin: 6px 0 0 } .card .still img { aspect-ratio: auto; height: clamp(150px, 36vh, 380px) } .card .scene iframe { aspect-ratio: auto; height: clamp(150px, 36vh, 380px) }
 .card .side { font: 32px/1.12 var(--serif) } .card .but { display: block; font: var(--cond); color: var(--accent); margin: 24px 0 6px }
 .card .next { margin-top: 34px } .card .gap { margin: 0 0 22px }
 .card.up { animation: rise .34s cubic-bezier(.2, .8, .2, 1) } .card.down { animation: sink .34s cubic-bezier(.2, .8, .2, 1) }
@@ -119,30 +120,25 @@ strong { font-weight: 600 }
 .page h2.part { font-size: 44px; line-height: 1; letter-spacing: -.012em; margin: 92px 0 30px }
 .fact { display: grid; grid-template-columns: 58px minmax(0, 1fr); margin-bottom: 32px }
 .fact > b { font: 60px/.8 var(--serif); color: var(--accent) }
-.scene { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 22px; align-items: center; width: 100%; margin: -14px 0 44px }
-.scene.flat { grid-template-columns: 1fr }
-.scene q { display: block; font: 24px/1.16 var(--serif); text-wrap: pretty; margin-bottom: 8px }
+.scene { display: block; width: 100%; margin: 4px 0 52px }
+.scene.flat { margin-top: -10px }
+.scene q { display: block; font: 27px/1.14 var(--serif); text-wrap: pretty; margin: 16px 0 7px }
 .scene small { font: var(--cond); color: var(--soft) }
-.still { position: relative; display: block }
-.still img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px }
-.still::after { content: ""; position: absolute; left: 10px; bottom: 10px; width: 34px; height: 34px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 54'%3E%3Cpath d='M21 16l18 11-18 11z' fill='%2317181d'/%3E%3C/svg%3E") }
-.scene.on .still img, .scene:hover .still img { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ground) }
+.still { position: relative; display: block; width: 100% } .scene iframe { display: block; width: 100%; aspect-ratio: 16/9; border: 0; border-radius: 10px; background: #000 }
+.still { overflow: hidden; border-radius: 10px; background: var(--wash) } .still img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; transition: transform .6s cubic-bezier(.2, .8, .2, 1) }
+.still::after { content: ""; position: absolute; left: 16px; bottom: 16px; width: 44px; height: 44px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 54'%3E%3Cpath d='M21 16l18 11-18 11z' fill='%2317181d'/%3E%3C/svg%3E") }
+.still:hover img { transform: scale(1.025) }
 .gap { color: var(--soft); max-width: 34em; margin-top: 52px }
 .gap b { display: block; font: var(--cond); color: var(--ink); margin-bottom: 3px }
 .new .drop { width: 150px; height: 200px; stroke-width: .12; place-self: center; opacity: .5 }
 .drop { width: 10px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; overflow: visible; vertical-align: -1px }
 .drop.full { fill: currentColor }
 
-.srcs { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; align-items: center }
-.src { display: flex; gap: 10px; align-items: center; max-width: 236px; border-radius: 6px }
-.src img, .src i { width: 64px; height: 36px; border-radius: 5px; object-fit: cover; flex: none; background: var(--wash) }
-.src img { filter: grayscale(1); opacity: .8; transition: filter .3s, opacity .3s }
-.para:hover img, .say:hover img, .src.on img, .src:focus-visible img { filter: none; opacity: 1 }
-.src i { display: grid; place-items: center; font: 22px/1 var(--serif); background: var(--ground); color: var(--fg) }
-.src span { min-width: 0; font: 500 15.5px/1.15 "Barlow Condensed", "Arial Narrow", sans-serif }
-.src b { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.src small { font: inherit; color: var(--soft); font-variant-numeric: tabular-nums }
-.src.on img, .src.on i, .src:hover img, .src:hover i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ground) }
+.srcs { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px }
+.src { max-width: 100% }
+.src span { font: 500 16.5px/1.25 "Barlow Condensed", "Arial Narrow", sans-serif }
+.src b { font-weight: 500 } .src:hover b, .src.on b { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px }
+.src small { font: inherit; color: var(--soft); font-variant-numeric: tabular-nums; margin-left: 6px }
 .rest { font: var(--cond); color: var(--soft) }
 .rest:hover { color: var(--ink) }
 
@@ -167,15 +163,20 @@ footer .drop { margin-right: 8px }
 .ed blockquote { font: 30px/1.16 var(--serif); letter-spacing: -.005em; text-wrap: pretty; margin: 34px 0 }
 .ed a { font: var(--cond); color: var(--soft); white-space: nowrap }
 .ed a:hover { color: var(--ink) }
-.ed figure { position: relative; margin: 28px 0 }
+.ed figure { position: relative; margin: 32px 0; clear: both }
+/* beside the text: the words run along the picture */
+.ed figure.side { float: right; width: 46%; margin: 8px 0 22px 30px }
+.ed h2 { clear: both } .ed::after { content: ""; display: block; clear: both }
 .ed figure img, .ed figure iframe { display: block; width: 100%; border: 0; border-radius: 10px }
+.ed .image:not(.side) img { max-height: 58vh; object-fit: cover }
 .ed .video img, .ed .video iframe { aspect-ratio: 16/9; object-fit: cover; background: #000 }
 .play { display: block; width: 100%; position: relative }
 .play::after { content: ""; position: absolute; left: 22px; bottom: 22px; width: 54px; height: 54px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 54'%3E%3Cpath d='M21 16l18 11-18 11z' fill='%2317181d'/%3E%3C/svg%3E"); transition: transform .25s cubic-bezier(.2, .8, .2, 1) }
 .play:hover::after { transform: scale(1.1) }
 figcaption { font: var(--cond); color: var(--soft); margin-top: 9px }
-.drop-it { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #17181d; font: 22px/32px Barlow, sans-serif; text-align: center; opacity: 0; transition: opacity .2s }
-figure:hover .drop-it, .drop-it:focus-visible { opacity: 1 }
+.drop-it, .put { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #17181d; font: 22px/32px Barlow, sans-serif; text-align: center; opacity: 0; transition: opacity .2s }
+.put { right: 52px; width: auto; border-radius: 16px; padding: 0 13px; font: var(--cond); line-height: 32px }
+figure:hover :is(.drop-it, .put), .drop-it:focus-visible, .put:focus-visible { opacity: 1 } @media (hover: none) { .drop-it, .put { opacity: 1 } }
 .desk { grid-template-rows: auto minmax(0, 1fr) auto }
 .state { font: var(--cond); max-width: 220px; text-align: right }
 .desk > input { width: 100%; border: 0; border-radius: 0; outline: 0; background: none; color: inherit; font: 30px/1.2 var(--serif); padding: 16px 0 4px; border-top: 1px solid color-mix(in oklch, currentColor 35%, transparent); appearance: none }
@@ -214,7 +215,8 @@ dialog::backdrop { background: rgb(10 10 14 / .55) }
   .single .stage:not(.playing) { height: 31vh; padding: 16px 20px 10px; grid-template-rows: auto minmax(0, 1fr) auto } .single .logo { width: 62px } .single .page { min-height: 60vh; padding: 18px 22px 0 } .single .spot { padding: 20px 0; align-items: start }
   .steps { position: sticky; bottom: 0; background: var(--paper); padding: 10px 0 16px } .card h2 { font-size: 36px } .card .para .text { font-size: 18.5px } .card .lead .text { font-size: 30px }
   .stage.desk { height: auto; position: sticky; top: 0; z-index: 1; padding: 16px 20px 12px } .desk canvas { display: none } .desk .logo { width: 62px } .desk > input { font-size: 23px; padding-top: 10px; margin-top: 10px } .finds { max-height: 44vh }
-  .scene { grid-template-columns: 116px minmax(0, 1fr); gap: 14px } .scene q { font-size: 20px } .lead .text { font-size: 25px }
+  .lead .text { font-size: 25px } .scene q { font-size: 23px } .card .still img { height: 25vh }
+  .ed figure.side { float: none; width: 100%; margin: 28px 0 }
   kbd { display: none }
 }
 ::view-transition-group(cover) { animation-duration: .46s; animation-timing-function: cubic-bezier(.3, .9, .25, 1) }

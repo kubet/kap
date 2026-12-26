@@ -1,3 +1,4 @@
+import { illustrate } from "../src/look.ts";
 import { beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -186,4 +187,14 @@ test("one paid search per round at most", async () => {
   llm.json = async (t: string, s: string, i: string) => (s.startsWith("You steer") ? { questions: [], new_questions: [], stop: false, stop_reason: "", probes: [probe("search", "s1"), probe("web", "w1"), probe("web", "w3"), probe("web", "w2"), probe("wikipedia", "k1")] } : json(t, s, i));
   await engine.plan(1); await (engine as any).steer(1, 1, 1);
   expect(db.query<{ value: string }, []>("SELECT value FROM probe WHERE value IN ('s1','w1','w3','w2','k1') ORDER BY value").all().map((r) => r.value)).toEqual(["k1", "s1", "w1"]);
+});
+
+test("a picture is kept only where it fits, once per section, and is looked for once", async () => {
+  const { db, engine } = start(source()), llm = (engine as any).llm, json = llm.json; let looks = 0;
+  await engine.dig(1, lim);
+  db.exec("DELETE FROM looked; UPDATE page SET body = 'A [c1].\n\n## One\n\nX [c1].\n\n!c1\n\n## Two\n\nY [c1].\n\n_Not covered: Z._' WHERE key = 'index'; DELETE FROM page WHERE key != 'index'");
+  llm.json = async (t: string, s: string, i: any) => (s.startsWith("You choose pictures") ? (looks++, { picks: [{ picture: 1, shows: "", score: 9 }, { picture: 2, shows: "", score: 8 }, { picture: 4, shows: "", score: 3 }, { picture: 99, shows: "", score: 9 }] }) : json(t, s, i));
+  await illustrate(db, llm, engine.run(1)); await illustrate(db, llm, engine.run(1));
+  expect(looks).toBe(1);
+  expect(db.query<{ body: string }, []>("SELECT body FROM page").get()!.body).toBe("A [c1].\n\n## One\n\nX [c1].\n\n!c1@2\n\n## Two\n\nY [c1].\n\n_Not covered: Z._");
 });

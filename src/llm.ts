@@ -54,11 +54,11 @@ export class LLM {
   }
 
   /** `use` is "tier:job". The job is what `kap cost` lists the spending under. */
-  json<T>(use: `${keyof typeof MODELS}:${string}`, system: string, input: string, schema: Schema, effort = "low"): Promise<T> {
+  json<T>(use: `${keyof typeof MODELS}:${string}`, system: string, input: string | Record<string, unknown>[], schema: Schema, effort = "low"): Promise<T> {
     return this.gate(async () => {
       const [tier, job] = use.split(":") as [keyof typeof MODELS, string], model = MODELS[tier];
       const r = await this.post("responses", {
-        model, store: false, instructions: system, input, reasoning: { effort }, max_output_tokens: 16_000,
+        model, store: false, instructions: system, input: typeof input === "string" ? input : [{ role: "user", content: input }], reasoning: { effort }, max_output_tokens: 16_000,
         text: { format: { type: "json_schema", name: "out", strict: true, schema } },
       });
       this.bill(job, model, r.usage?.input_tokens ?? 0, r.usage?.input_tokens_details?.cached_tokens ?? 0, r.usage?.output_tokens ?? 0);

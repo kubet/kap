@@ -6,16 +6,16 @@ export function makeEditor(el, { md, onchange, onfiles, onslash }) {
   const root = el("div", { class: "ed", contenteditable: "true", spellcheck: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Page text" });
   const blank = () => el("p", {}, el("br"));
   const span = (r) => { let n = document.createTextNode(r.t); if (r.i) n = el("em", {}, n); if (r.b) n = el("strong", {}, n); return r.href ? el("a", { href: r.href, target: "_blank", rel: "noreferrer" }, n) : n; };
-  const figure = (src, alt = "") => {
+  const figure = (src, alt = "", side = false) => {
     const m = embeddable(src);
-    return el("figure", { contenteditable: "false", "data-src": src, "data-alt": alt, class: m?.kind ?? "image" },
-      m?.kind === "video" ? el("button", { class: "play", "aria-label": `Play ${alt || "video"}` }, el("img", { src: `https://i.ytimg.com/vi/${m.id}/hqdefault.jpg`, alt: "" })) : el("img", { src: m ? own(src) : "", alt }),
-      alt && el("figcaption", {}, alt), el("button", { class: "drop-it", "aria-label": "Remove", title: "Remove" }, "\u00d7"));
+    return el("figure", { contenteditable: "false", "data-src": src, "data-alt": alt, class: `${m?.kind ?? "image"}${side ? " side" : ""}` },
+      m?.kind === "video" ? el("button", { class: "play", "aria-label": `Play ${alt || "video"}` }, el("img", { src: `https://i.ytimg.com/vi/${m.id}/hq2.jpg`, alt: "" })) : el("img", { src: m ? own(src) : "", alt }),
+      alt && el("figcaption", {}, alt), el("button", { class: "put" }, side ? "Full width" : "Beside text"), el("button", { class: "drop-it", "aria-label": "Remove", title: "Remove" }, "\u00d7"));
   };
   const build = (blocks) => {
     const out = [];
     for (const b of blocks) {
-      if (b.type === "embed") out.push(figure(b.src, b.alt));
+      if (b.type === "embed") out.push(figure(b.src, b.alt, b.side));
       else if (b.type === "li") { if (out.at(-1)?.tagName !== "UL") out.push(el("ul")); out.at(-1).append(el("li", {}, b.runs.map(span))); }
       else out.push(el({ p: "p", h2: "h2", quote: "blockquote" }[b.type], {}, b.runs.map(span)));
     }
@@ -25,7 +25,7 @@ export function makeEditor(el, { md, onchange, onfiles, onslash }) {
 
   const runs = (n, b = false, i = false, href) => (n.nodeType === 3 ? [{ t: n.data.replace(/\u00a0/g, " "), b, i, href }] : n.tagName === "BR" ? [{ t: " ", b, i, href }]
     : [...n.childNodes].flatMap((c) => runs(c, b || /^(B|STRONG)$/.test(n.tagName), i || /^(I|EM)$/.test(n.tagName), n.tagName === "A" ? n.getAttribute("href") : href)));
-  const read = () => [...root.childNodes].flatMap((n) => (n.tagName === "FIGURE" ? { type: "embed", src: n.dataset.src, alt: n.dataset.alt } : n.tagName === "UL" || n.tagName === "OL" ? [...n.children].map((l) => ({ type: "li", runs: runs(l) }))
+  const read = () => [...root.childNodes].flatMap((n) => (n.tagName === "FIGURE" ? { type: "embed", src: n.dataset.src, alt: n.dataset.alt, ...(n.classList.contains("side") ? { side: true } : {}) } : n.tagName === "UL" || n.tagName === "OL" ? [...n.children].map((l) => ({ type: "li", runs: runs(l) }))
     : { type: { H2: "h2", BLOCKQUOTE: "quote" }[n.tagName] ?? "p", runs: runs(n) }));
 
   const top = (n) => { while (n && n.parentNode !== root) n = n.parentNode; return n; };
@@ -106,8 +106,9 @@ export function makeEditor(el, { md, onchange, onfiles, onslash }) {
     const f = e.target.closest("figure"), a = e.target.closest("a");
     if (a && (e.metaKey || e.ctrlKey)) return void open(a.href, "_blank", "noreferrer");
     if (!f) return;
+    if (e.target.closest(".put")) { commit(); e.target.closest(".put").textContent = f.classList.toggle("side") ? "Full width" : "Beside text"; changed(); commit(); return; }
     if (e.target.closest(".drop-it")) { commit(); f.remove(); changed(); commit(); }
-    else if (e.target.closest(".play")) { const m = embeddable(f.dataset.src); f.querySelector(".play").replaceWith(el("iframe", { src: `https://www.youtube-nocookie.com/embed/${m.id}?start=${m.t}&autoplay=1&rel=0`, title: f.dataset.alt || "Video", allow: "autoplay; encrypted-media; fullscreen; picture-in-picture" })); }
+    else if (e.target.closest(".play")) { const m = embeddable(f.dataset.src); f.querySelector(".play").replaceWith(el("iframe", { src: `https://www.youtube-nocookie.com/embed/${m.id}?start=${m.t}${m.end ? `&end=${m.end}` : ""}&autoplay=1&rel=0`, title: f.dataset.alt || "Video", allow: "autoplay; encrypted-media; fullscreen; picture-in-picture" })); }
   });
   root.addEventListener("keyup", mark); root.addEventListener("pointerup", mark);
   document.execCommand("defaultParagraphSeparator", false, "p");
