@@ -14,3 +14,5 @@ Every version gets the same topics and the same budget, at the same time. Then a
 The questions in `topics.json` are never shown to kap. Do not tune prompts to them.
 
 Search results and models vary between runs. With three topics, treat a gap under about 10 points as a tie and run it again.
+
+`--skip=3` leaves out the first three topics. `my-branch,budget=0.08` gives that version its own budget, to see whether it does the same work for less.
