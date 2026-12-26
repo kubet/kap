@@ -9,7 +9,7 @@ import TOPICS from "./topics.json";
 
 const root = join(import.meta.dir, ".."), arg = (n: string, d: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const arms = process.argv.slice(2).filter((a) => !a.startsWith("--")), budget = arg("budget", "0.10"), skip = Number(arg("skip", "0")), topics = TOPICS.slice(skip, skip + Number(arg("topics", "99")));
-if (arms.length < 2) { console.log("usage: bun bench <version> <version> [--budget=0.10] [--topics=3] [--skip=0]\nversion: a git ref, optionally with settings: main,KAP_MODEL_THINK=gpt-6.1-terra"); process.exit(1); }
+if (arms.length < 2) { console.log("usage: bun bench <version> <version> [--budget=0.10] [--topics=3] [--skip=0]\nversion: a git ref, optionally with settings: main,KAP_MODEL_THINK=gpt-6.1-terra or main,budget=0.05"); process.exit(1); }
 const out = join(root, "data/bench", new Date().toISOString().replace(/[:.]/g, "-"));
 mkdirSync(out, { recursive: true });
 
@@ -50,9 +50,9 @@ try {
     await sh(["bun", "install", "--frozen-lockfile"], trees[i]);
   }
   for (const [k, t] of topics.entries()) await Promise.all(arms.map(async (a, i) => { // one topic at a time: more digs at once can get your IP blocked
-    const name = join(out, `${k}-${i}`), env = Object.fromEntries(a.split(",").slice(1).map((s) => s.split("=") as [string, string])), start = Date.now();
+    const name = join(out, `${k}-${i}`), { budget: own = budget, ...env } = Object.fromEntries(a.split(",").slice(1).map((s) => s.split("="))) as Record<string, string>, start = Date.now();
     try {
-      await sh(["bun", "src/cli.ts", "dig", t.seed, "--budget", budget], trees[i], { ...env, KAP_DB: `${name}.db`, KAP_WIKI: `${name}-wiki` }, `${name}.log`);
+      await sh(["bun", "src/cli.ts", "dig", t.seed, "--budget", own], trees[i], { ...env, KAP_DB: `${name}.db`, KAP_WIKI: `${name}-wiki` }, `${name}.log`);
       const minutes = (Date.now() - start) / 60_000, db = new Database(`${name}.db`);
       const r = { arm: i, topic: t.seed, cost: db.query<{ c: number }, []>("SELECT SUM(cost) c FROM run").get()!.c, minutes, ...(await score(db, t.ask)) };
       rows.push(r); console.log(`${t.seed} | ${a}: answered ${(r.answered * 100).toFixed(0)}%, supported ${r.supported}/${r.checked}, ${r.claims} claims, $${r.cost.toFixed(3)}`);
