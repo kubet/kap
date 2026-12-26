@@ -11,7 +11,7 @@ const clean = (u: string) => { const x = new URL(u); for (const k of [...x.searc
 
 export const web: WebSource = {
   name: "web", prefix: "web", label: "Web", quotable: true,
-  guide: "articles, studies, documentation and news from the open web. Good for facts, numbers and expert writing. Value: a plain question or 3-8 words.",
+  guide: "articles, studies, documentation and news from the open web. Good for facts, numbers and expert writing. Each search costs $0.012, as much as reading two videos, so use it only for what videos will not say. Value: a plain question or 3-8 words.",
   url: (ref) => ref,
   async search(q, ctx) {
     const hits = await ctx.web(`Find the 12 most useful pages about: ${q}\nPrefer primary sources, studies, official pages and people with first-hand knowledge. Avoid content farms, listicles and shops.`);
@@ -57,7 +57,7 @@ async function page(ref: string): Promise<string> {
 const post = async (ref: string) => { const t = (await json(`https://api.fxtwitter.com/status/${ref}`)).tweet; if (!t) throw new Error("post not available"); return t; };
 export const x: WebSource = {
   name: "x", prefix: "x", label: "X", unit: "likes",
-  guide: "short posts by practitioners, founders and researchers: opinions, launches, first-hand results. Few posts can be found, so use it only as an extra. Value: 2-6 keywords.",
+  guide: "short posts by practitioners, founders and researchers: opinions, launches, first-hand results. Few posts can be found, and each search costs $0.012, so use it rarely. Value: 2-6 keywords.",
   url: (ref) => `https://x.com/i/status/${ref}`,
   async search(q, ctx) {
     const hits = await ctx.web(`Find individual posts on x.com (addresses containing /status/) about: ${q}\nTry several different wordings. Prefer people with first-hand knowledge.`, ["x.com"]);

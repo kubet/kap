@@ -33,7 +33,7 @@ export class Engine {
   async plan(id: number) {
     const { seed } = this.run(id);
     const hints = await this.yt.suggest(seed).catch(() => [] as string[]);
-    const p = await this.llm.json<Plan>("think",
+    const p = await this.llm.json<Plan>("think:plan",
       `You plan deep research, mainly from YouTube transcripts. From a seed, write: a short title; a 2-3 sentence brief stating what a sharp reader wants to know; 4-6 specific, answerable, non-overlapping questions; and 5-7 YouTube searches.
 Searches must differ in angle, not wording: practitioners showing real work, expert talks or interviews, post-mortems and failures, critics, hard numbers. Write them the way titles are written (3-7 words).
 other: extra searches in other sources, usually 0-3.
@@ -58,24 +58,27 @@ ${GUIDE}`,
     if (!this.run(id).brief) await this.plan(id);
     const startRound = this.run(id).round, startCost = this.run(id).cost;
     const spent = () => this.run(id).cost - startCost;
-    // Steering and writing the wiki come after reading and must still fit: about 4 cents, or 15% on big budgets.
-    const reserve = Math.min(lim.budget / 2, Math.max(0.04, lim.budget * 0.15)), usable = lim.budget - reserve;
-    let empty = 0, reason = "";
+    // Writing the wiki comes after reading and must still fit: about 3 cents, or 12% on big budgets.
+    const reserve = Math.min(lim.budget / 2, Math.max(0.03, lim.budget * 0.12)), usable = lim.budget - reserve;
+    let empty = 0, reason = "", got: Got | undefined;
     while (!reason) {
       const round = this.run(id).round + 1;
       this.log(`\nround ${round}`);
       try {
-        const got = await this.gather(id, round, startCost + usable);
+        // Planning the next round is expensive, so it happens only once that round is really going to run.
+        if (round > 1 && !this.queued(id)) {
+          const stop = await this.steer(id, round - 1, got);
+          if (stop || !this.pending(id)) { reason = stop ? `the model is done: ${stop}` : "no leads left"; break; }
+        }
+        got = await this.gather(id, round, startCost + usable);
         empty = got.read ? 0 : empty + 1;
-        const stop = await this.steer(id, round, got);
         this.db.query("UPDATE run SET round = ? WHERE id = ?").run(round, id);
-        await updateWiki(this.db, this.llm, this.run(id), false);
         this.log(`  spent $${spent().toFixed(3)} of $${lim.budget}`);
         if (this.stopping) reason = "stopped by you";
-        else if (spent() > usable) reason = "budget reached";
+        else if (usable - spent() < 0.03) reason = "budget reached"; // too little left to plan and read anything useful
         else if (lim.rounds && round - startRound >= lim.rounds) reason = "round limit reached";
-        else if (stop) reason = `the model is done: ${stop}`;
-        else if (empty >= 2 || !this.pending(id)) reason = "no leads left";
+        else if (empty >= 2) reason = "no leads left";
+        else await updateWiki(this.db, this.llm, this.run(id), false);
       } catch (e) {
         if (!(e instanceof Blocked)) throw e;
         reason = `YouTube blocked this IP (${e.message}). Wait, or set KAP_PROXIES, then resume`;
@@ -109,6 +112,7 @@ ${GUIDE}`,
     return got;
   }
 
+  private queued(id: number) { return this.db.query("SELECT 1 FROM probe WHERE run_id = ? AND status = 'queued'").get(id) !== null; }
   private pending(id: number) {
     return this.db.query<{ n: number }, [number, number]>("SELECT (SELECT COUNT(*) FROM probe WHERE run_id = ? AND status = 'queued') + (SELECT COUNT(*) FROM video WHERE run_id = ? AND status IN ('seen','queued')) n").get(id, id)!.n;
   }
@@ -158,7 +162,7 @@ ${GUIDE}`,
     const open = questions(this.db, id).filter((q) => q.status === "open"), goals = this.goals(id);
     const batches = Array.from({ length: Math.ceil(fresh.length / 50) }, (_, i) => fresh.slice(i * 50, i * 50 + 50));
     await Promise.all(batches.map(async (pool) => {
-      const r = await this.llm.json<{ videos: { n: number; score: number; reason: string }[] }>("fast",
+      const r = await this.llm.json<{ videos: { n: number; score: number; reason: string }[] }>("fast:rate finds",
         `Rate how relevant and substantial each video or text is for the research, 0-10: how much specific, first-hand, checkable information its transcript will likely add to the open questions, or to the goal of the search that found it. High: practitioners, experts, data, detailed walkthroughs, serious critics. Low: hype, reaction, news recaps, generic listicles, course promos, off topic. Rate every video. Reason: at most 8 words. ${DATA}`,
         `Brief: ${this.run(id).brief}\nOpen questions:\n${open.map((q) => `- ${q.text}`).join("\n")}\n\nVideos:\n${pool.map((v, n) => `${n}. ${v.title} | ${isYouTube(v.id) ? "" : `${sourceName(v.id)}, `}${v.channel} | ${clock(v.duration)} | ${v.snippet.slice(0, 200)}${goals.has(v.probe_id) ? ` | found by: ${goals.get(v.probe_id)}` : ""}`).join("\n")}`,
         obj({ videos: arr(obj({ n: int, score: int, reason: str })) }));
@@ -190,7 +194,7 @@ ${GUIDE}`,
     if (!list.length) return false;
     const goals = this.goals(id), price = (v: Row) => 0.004 + 0.001 * Math.min(MAX_CHUNKS, Math.ceil(v.duration / 720));
     const have = this.db.query<{ channel: string; n: number }, [number]>("SELECT channel, COUNT(*) n FROM video WHERE run_id = ? AND status = 'read' GROUP BY channel ORDER BY n DESC LIMIT 25").all(id);
-    const d = await this.llm.json<{ min_views: number; expand: number[]; read: number[]; why: string }>("write",
+    const d = await this.llm.json<{ min_views: number; expand: number[]; read: number[]; why: string }>("write:choose what to read",
       `You choose what a YouTube research engine reads next. You decide how many: there is no quota, only the budget.
 Views matter most among relevant videos: they show what people found worth watching. A high like rate, or many more views than the channel has subscribers, is a further good sign. When two videos could fill the same need, always take the more watched one. A barely watched video is almost always slop: skip it, however well its title fits, unless it is a primary source (the actual maker, expert or company speaking) that no better-watched video on the list covers. Only days-old videos get some slack. Never spend on long videos hardly anyone watched. Reading fewer videos is fine. Weigh length against price.
 min_views: the fewest views a YouTube video on this topic needs to be worth reading, judging by what good videos on the list get. Everything below it is dropped automatically, so set it where slop starts: high for popular topics, low only for truly niche ones.
@@ -232,7 +236,7 @@ ${list.map((v, n) => `${n}. ${v.title} | ${v.channel}${v.subs ? ` (${short(v.sub
       } catch (e) {
         if (e instanceof Blocked) { blocked = e; return; }
         const msg = (e as Error).message;
-        if (/insufficient_quota|\((401|403)\)/.test(msg)) throw e;
+        if (/^OpenAI .*(insufficient_quota|\((401|403)\))/.test(msg)) throw e;
         this.db.query("UPDATE video SET status = 'failed', note = ? WHERE run_id = ? AND id = ?").run(msg.slice(0, 300), id, v.id);
         // Do not waste the slot: take the next best relevant video instead.
         const spare = this.candidates(id)[0];
@@ -264,7 +268,7 @@ ${list.map((v, n) => `${n}. ${v.title} | ${v.channel}${v.subs ? ` (${short(v.sub
       const ranked = chunks.map((c, i) => ({ c, i, s: Math.max(0, ...qs.map((q) => dot(q, embs[i]!))) })).sort((a, b) => b.s - a.s);
       chunks = ranked.slice(0, MAX_CHUNKS).sort((a, b) => a.i - b.i).map((x) => x.c);
     }
-    const parts = await Promise.all(chunks.map((c) => this.llm.json<{ claims: { text: string; kind: string; question_id: number | null; quote: string; specificity: number }[] }>("fast",
+    const parts = await Promise.all(chunks.map((c) => this.llm.json<{ claims: { text: string; kind: string; question_id: number | null; quote: string; specificity: number }[] }>("fast:read and take notes",
       `Extract the few claims from this transcript part that help answer the research questions. Return none if there are none; most parts have 0-5, never more than 8.
 Each claim: one self-contained sentence, understandable without the video (name the thing, no "this" or "he"), no stronger than what was said. Keep numbers, product names, versions, dates and conditions.
 State the substance directly. Never write "the speaker says" or "X recommends": who said it is stored separately. Name a person or company only when the claim is about them (their result, their incident). Bad: "Jane Doe says teams should cap retries." Good: "Capping retries prevents runaway cost."
@@ -300,7 +304,7 @@ Skip sponsors, greetings, self-promotion and truisms. ${DATA}`,
     const links = claims.map(() => [] as { relation: string; o: (typeof all)[number] }[]);
     if (pairs.length) {
       // One flat pair per line: bundling several candidates under one claim makes the model mix them up.
-      const r = await this.llm.json<{ pairs: { n: number; relation: string }[] }>("fast",
+      const r = await this.llm.json<{ pairs: { n: number; relation: string }[] }>("fast:spot repeats",
         `Judge each pair of claims on its own. A is already known, B is new.
 same: B makes A's point and adds nothing a reader would miss. Different wording or examples are still the same.
 detail: B makes A's point too, so B being true is direct evidence that A is true, and B adds a concrete number, condition or mechanism.
@@ -315,7 +319,7 @@ Answer for every n. ${DATA}`,
     // counts only if a better model finds the point in what this video actually says.
     const claimed = links.flatMap((ls, n) => ls.filter((l) => l.relation !== "contradicts").map((l) => ({ n, l })));
     if (claimed.length) {
-      const r = await this.llm.json<{ items: { n: number; supports: boolean }[] }>("write",
+      const r = await this.llm.json<{ items: { n: number; supports: boolean }[] }>("write:double-check repeats",
         `For each item: does the excerpt on its own make the claim's core point? It may word it differently or omit side details, but someone who heard only the excerpt should come away believing the claim. Same topic is not enough. If the claim is about a named product, company or person, the excerpt must be about that one too. Answer for every n. ${DATA}`,
         claimed.map(({ n, l }, i) => `${i}. CLAIM: ${l.o.text}\n   EXCERPT: ${claims[n]!.context}`).join("\n"),
         obj({ items: arr(obj({ n: int, supports: bool })) }));
@@ -368,8 +372,8 @@ Past probes (videos read, new points gained):\n${past.map((p) => `  ${p.kind} "$
   }
 
   /** Autopilot steering, used by `dig`. Returns a stop reason or "". */
-  private async steer(id: number, round: number, got: Got): Promise<string> {
-    const d = await this.llm.json<Decision & { stop: boolean; stop_reason: string }>("think",
+  private async steer(id: number, round: number, got?: Got): Promise<string> {
+    const d = await this.llm.json<Decision & { stop: boolean; stop_reason: string }>("think:decide next steps",
       `You steer a research engine that digs through YouTube. Decide what to probe next.
 questions: update every question. "answered" only when claims from 2+ independent channels agree, or a primary source settles it; "dead" if YouTube clearly cannot answer it; otherwise "open". note: what is known and what exactly is missing, one sentence.
 new_questions: 0-2, only if findings opened something that matters to the brief and no question covers it. Go deeper, not wider. At most ${MAX_OPEN} may be open.
@@ -377,7 +381,7 @@ probes: as many as the gaps justify. kind "search" (3-7 words, phrased as real t
 ${GUIDE}
  Use names, tools and terms learned from the claims. Aim at gaps, at claims backed by one channel, and at evidence AGAINST the best supported claims and conflicts. Learn from past yields; never repeat a past search.
 stop: true only if remaining gaps are minor or probing no longer pays.`,
-      `Round ${round}: read ${got.read} videos, ${got.extracted} claims, ${got.fresh} new.\n${this.digest(id)}`,
+      `Round ${round}${got ? `: read ${got.read} videos, ${got.extracted} claims, ${got.fresh} new` : ""}.\n${this.digest(id)}`,
       obj({ questions: arr(obj({ id: int, status: oneOf("open", "answered", "dead"), note: str })), new_questions: arr(str), probes: arr(obj({ kind: oneOf("search", "channel", ...WEB), value: str, why: str })), stop: bool, stop_reason: str }), "medium");
     const listed = new Set(this.channels(id).map((c) => c.channel_id));
     await this.applyDecision(id, { ...d, new_questions: d.new_questions.slice(0, 2), probes: d.probes.filter((p) => p.kind === "search" || isWeb(p.kind) || listed.has(p.value)) });
@@ -441,11 +445,11 @@ contradicts: the passage's speaker states something that cannot be true together
 neither: everything else, including when unsure.`;
     const text = (x: (typeof pairs)[number], n: number) => `${n}. CLAIM: ${x.c.text}\n   PASSAGE: ${x.p.text}`;
     const batches = Array.from({ length: Math.ceil(pairs.length / 25) }, (_, i) => pairs.slice(i * 25, i * 25 + 25));
-    const first = (await Promise.all(batches.map(async (b) => (await this.llm.json<{ items: { n: number; verdict: string }[] }>("fast", `${rule} Answer for every n. ${DATA}`, b.map(text).join("\n"),
+    const first = (await Promise.all(batches.map(async (b) => (await this.llm.json<{ items: { n: number; verdict: string }[] }>("fast:cross-check, first pass", `${rule} Answer for every n. ${DATA}`, b.map(text).join("\n"),
       obj({ items: arr(obj({ n: int, verdict: oneOf("supports", "contradicts", "neither") })) }))).items.flatMap((x) => (x.verdict !== "neither" && b[x.n]) || [])))).flat();
     let backed = 0, disputed = 0;
     await Promise.all(Array.from({ length: Math.ceil(first.length / 25) }, (_, i) => first.slice(i * 25, i * 25 + 25)).map(async (b) => {
-      const r = await this.llm.json<{ items: { n: number; verdict: string; quote: string; counter: string }[] }>("think", `${rule}
+      const r = await this.llm.json<{ items: { n: number; verdict: string; quote: string; counter: string }[] }>("think:cross-check, confirm", `${rule}
 quote: 8-30 consecutive words copied exactly from the passage that show it; empty for neither.
 counter: for contradicts, what the passage claims instead, as one self-contained sentence; otherwise empty. Answer for every n. ${DATA}`, b.map(text).join("\n"),
         obj({ items: arr(obj({ n: int, verdict: oneOf("supports", "contradicts", "neither"), quote: str, counter: str })) }));

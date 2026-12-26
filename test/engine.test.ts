@@ -170,3 +170,13 @@ test("the view floor the model sets is enforced by code, but only on YouTube", a
   }));
   expect(db.query("SELECT id FROM video WHERE status = 'read' ORDER BY id").all()).toEqual([{ id: "b" }, { id: "wiki:c" }]);
 });
+
+test("a website that refuses kap does not end the run; a refused OpenAI key does", async () => {
+  for (const [msg, ends] of [["www.example.org failed (403)", false], ["OpenAI responses failed (401): bad key", true]] as const) {
+    const { engine } = start(source());
+    const e = engine as any, orig = e.yt.transcript.bind(e.yt); let first = true;
+    e.yt.transcript = async (id: string) => { if (first) { first = false; throw new Error(msg); } return orig(id); };
+    const run = engine.dig(1, lim);
+    if (ends) await expect(run).rejects.toThrow("401"); else expect((await run).reason).toBe("round limit reached");
+  }
+});

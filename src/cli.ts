@@ -26,6 +26,7 @@ On autopilot (OpenAI plans and steers):
   kap resume <task>
 
   kap open                                            read it all and write your own pages, in the browser
+  kap cost [task]                                     what the money went to, by job and model
   kap tasks                                           list projects and tasks
   kap search "<query>" | related <video> | transcript <video>    raw YouTube
   kap from <source> "<query>" | read <id>              raw results from another source
@@ -40,7 +41,10 @@ const videoId = (s: string) => s.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/)
 function open(target: string | number, project = "") {
   const db = openDb();
   let id = 0;
-  const llm = new LLM((usd) => db.query("UPDATE run SET cost = cost + ? WHERE id = ?").run(usd, id));
+  const llm = new LLM((usd, job, model) => {
+    db.query("UPDATE run SET cost = cost + ? WHERE id = ?").run(usd, id);
+    db.query("INSERT INTO spend VALUES (?, ?, ?, ?, 1) ON CONFLICT DO UPDATE SET usd = usd + excluded.usd, calls = calls + 1").run(id, job, model, usd);
+  });
   const engine = new Engine(db, llm, new Sources(llm), (s) => console.log(s));
   id = typeof target === "number" ? engine.run(target).id : Number(db.query("INSERT INTO run (seed, project) VALUES (?, ?)").run(target, project).lastInsertRowid);
   return { db, id, llm, engine };
@@ -66,7 +70,7 @@ async function main() {
   const taskId = () => (/^\d+$/.test(arg) ? Number(arg) : (() => { throw new Error(`${cmd} needs a task number, see: kap tasks`); })());
   const num = (k: "budget" | "rounds") => { const n = Number(o[k]); if (!(n > 0)) throw new Error(`--${k} must be a positive number`); return n; };
   const lim: Limits = { budget: o.budget ? num("budget") : cmd === "step" ? 0.15 : 0.5, rounds: o.rounds ? num("rounds") : undefined };
-  if (cmd !== "tasks" && cmd !== "open" && !arg) throw new Error(`"${cmd}" needs an argument\n\n${HELP}`);
+  if (cmd !== "tasks" && cmd !== "open" && cmd !== "cost" && !arg) throw new Error(`"${cmd}" needs an argument\n\n${HELP}`);
   const show = (vs: Awaited<ReturnType<YouTube["search"]>>) => { for (const v of vs) console.log(`${v.id}  ${clock(v.duration).padStart(8)}  ${String(v.views).padStart(10)}  ${v.title} | ${v.channel}`); };
   switch (cmd) {
     case "task": {
@@ -95,6 +99,14 @@ async function main() {
       console.log(`${url}  (Ctrl-C to stop)`);
       if (process.stdout.isTTY) try { Bun.spawn([process.platform === "darwin" ? "open" : "xdg-open", url], { stderr: "ignore" }); } catch {} // no browser here: the address is printed
       return;
+    }
+    case "cost": {
+      const db = openDb(), id = arg ? taskId() : null;
+      const rows = db.query<{ job: string; model: string; usd: number; calls: number }, [number | null]>("SELECT job, model, SUM(usd) usd, SUM(calls) calls FROM spend WHERE run_id = IFNULL(?, run_id) GROUP BY job, model ORDER BY usd DESC").all(id);
+      const all = db.query<{ c: number | null }, [number | null]>("SELECT SUM(cost) c FROM run WHERE id = IFNULL(?, id)").get(id)!.c ?? 0, known = rows.reduce((n, r) => n + r.usd, 0);
+      for (const r of rows) console.log(`${`$${r.usd.toFixed(4)}`.padStart(9)}  ${`${((100 * r.usd) / known).toFixed(0)}%`.padStart(4)}  ${r.job.padEnd(24)} ${r.model.padEnd(24)} ${r.calls} calls`);
+      if (all - known > 0.0005) console.log(`${`$${(all - known).toFixed(4)}`.padStart(9)}        spent before kap kept track by job`);
+      return console.log(`${`$${all.toFixed(4)}`.padStart(9)}  total`);
     }
     case "tasks": for (const r of openDb().query<Run, []>("SELECT * FROM run ORDER BY project, id").all()) console.log(`${r.id}  [${r.project || "no project"}]  ${r.title || r.seed}  round ${r.round}  $${r.cost.toFixed(3)}  (${r.stop_reason ?? "in progress"})`); return;
     case "from": {

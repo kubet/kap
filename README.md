@@ -56,7 +56,7 @@ Video, the open web, papers, encyclopedias, forums, posts, code and old books. T
 ## Deploy on Platinum
 
 ```sh
-pt template build kap --image ghcr.io/kubet/kap:0.2.1 --entrypoint "kap open" --wait
+pt template build kap --image ghcr.io/kubet/kap:0.2.2 --entrypoint "kap open" --wait
 printf 'Bearer %s' "$OPENAI_API_KEY" | pt secret create openai --allow api.openai.com --header authorization
 pt sandbox create --name kap -t kap --secret openai --env OPENAI_API_KEY=injected   # prints the sandbox id
 pt sandbox exec <id> 'setsid nohup kap dig "why sourdough bread fails" --budget 0.30 > /data/log 2>&1 < /dev/null &'
@@ -74,6 +74,7 @@ The key is added to requests outside the box and never stored in it; `injected` 
 - kap reports what people said, not what is true. Several sources agreeing is a good sign, not proof.
 - Some sources have no official API and can change or block an IP. [Details](docs/sources.md).
 - The budget is checked between steps, so a run can go a few cents over.
+- `bun kap cost` shows what the money went to, by job and model.
 - `bun kap --help` lists every command, `.env.example` every setting.
 
 [MIT](LICENSE)

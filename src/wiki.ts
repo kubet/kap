@@ -22,7 +22,7 @@ export async function updateWiki(db: Database, llm: LLM, run: Run, final: boolea
     const hash = Bun.hash(prompt + STYLE + facts).toString(36);
     const old = db.query<{ hash: string; body: string }, [number, string]>("SELECT hash, body FROM page WHERE run_id = ? AND key = ?").get(run.id, key);
     if (old?.hash === hash) return old.body;
-    const r = await llm.json<Draft>("write", `${prompt}\n${STYLE}`, facts, obj({ answer: str, points: arr(obj({ title: str, text: str, show: nullable("integer") })), missing: str }));
+    const r = await llm.json<Draft>("write:write pages", `${prompt}\n${STYLE}`, facts, obj({ answer: str, points: arr(obj({ title: str, text: str, show: nullable("integer") })), missing: str }));
     const body = compose(r, new Set(allowed.map((c) => c.id)));
     db.query("INSERT OR REPLACE INTO page VALUES (?, ?, ?, ?)").run(run.id, key, hash, body);
     return body;
@@ -59,7 +59,7 @@ ${overview ? page(overview) : run.brief}
 
 ## Questions
 
-${qs.map((q) => { const p = pages.find((x) => x.q.id === q.id); return `- **${q.status}** ${p ? `[${q.text}](${p.file})` : q.text}${q.status !== "answered" && q.note ? `\n  - ${q.note}` : ""}`; }).join("\n")}
+${qs.map((q) => { const p = pages.find((x) => x.q.id === q.id); return `- ${p ? `[${q.text}](${p.file})` : `${q.text} _(not answered yet)_`}`; }).join("\n")}
 
 _${claims.length} claims from ${n.v} sources by ${n.ch} channels or authors, ${run.round} rounds, $${run.cost.toFixed(2)}._
 `], ...pages.map((p) => [p.file, `# ${p.q.text}\n\n${page(p.body)}\n\n[Back](index.md)\n`] as const)]);
