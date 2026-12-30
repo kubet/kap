@@ -1,4 +1,4 @@
-# kap
+<p align="center"><img src="assets/kap.svg" alt="KAP: Knowledge Acquisition Pipeline" width="100%"></p>
 
 [![Deploy to Platinum](https://platinum.dev/button.svg)](https://platinum.dev/deploy?repo=kubet/kap)
 
@@ -26,6 +26,10 @@ Paste this to any coding agent that can run a shell:
 > The later seasons of Game of Thrones were written without a clear plan. [Quinn The GM 11:51](https://youtu.be/4COwYiFW5G0?t=711)
 >
 > **Disputed:** the writers finished the season 6 outline before season 5 aired. [Manufacturing Intellect 14:12](https://youtu.be/SqBsFgeEH-0?t=852)
+
+<img src="assets/reader.jpg" alt="A wall of posters, one per topic, each with its own colors and a painting or photo that fits" width="100%">
+
+<sub>Pictures: [William George James](https://commons.wikimedia.org/wiki/File:Mixing_Sourdough_starter_into_the_flour.jpg) and [Petar Milošević](https://commons.wikimedia.org/wiki/File:Human_running_gait_-_terminal_swing_to_heel_strike_%28runner_with_Asics_Metaspeed_Edge_Paris_-_2024_Ljubljana_Marathon%29.jpg), CC BY-SA 4.0; Luis Meléndez, Cleveland Museum of Art, public domain.</sub>
 
 `kap open` shows it in your browser: one fact per screen, with the proof one click away. Press `/` to ask a question, or write your own pages.
 
